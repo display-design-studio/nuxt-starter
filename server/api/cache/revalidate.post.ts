@@ -3,7 +3,7 @@ import { purgeCacheTags } from '../../cache/purge'
 
 /**
  * Sanity webhook handler for on-demand Netlify cache invalidation.
- * Body: `{ _id, _type, operation?, collectionChanged? }`, all covered by the signature.
+ * Body: `{ _id, _type, operation?, collectionChanged?, dataset? }`, all covered by the signature.
  */
 export default defineEventHandler(async (event) => {
   setNoStore(event)
@@ -27,6 +27,13 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = parseRevalidateBody(rawBody)
+  const dataset = config.sanityDataset || 'production'
+  if (body.dataset !== undefined && body.dataset !== dataset) {
+    // A misrouted delivery cannot be fixed by retrying: acknowledge without purging.
+    console.warn(`Ignored Sanity webhook for dataset "${body.dataset}"; this deployment uses "${dataset}"`)
+    return new Response('Ignored foreign dataset', { status: 200 })
+  }
+
   const tags = getRevalidateCacheTags(body)
   if (tags.length === 0)
     return new Response('Ignored unpublished document', { status: 200 })

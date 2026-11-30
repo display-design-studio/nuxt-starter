@@ -41,6 +41,7 @@ bun run dev             # http://localhost:3000
 | Variable | Required | Description |
 |---|---|---|
 | `NUXT_SANITY_PROJECT_ID` | Yes | Sanity project ID |
+| `NUXT_SANITY_DATASET` | No | Sanity dataset read by public endpoints, sitemap and preview; defaults to `production`. Keep it equal to Studio's `SANITY_STUDIO_DATASET` and to the webhook's `dataset`; see [Environment alignment](#environment-alignment) |
 | `NUXT_SANITY_TOKEN` | Yes | Private server token used only for visual editing and draft reads; public endpoint reads remain anonymous |
 | `NUXT_SANITY_VISUAL_EDITING_STUDIO_URL` | Yes | Sanity Studio URL for visual editing overlay |
 | `NUXT_SANITY_WEBHOOK_SECRET` | Yes (production) | Shared secret for `POST /api/cache/revalidate` (Sanity webhook) |
@@ -58,6 +59,7 @@ bun run dev             # http://localhost:3000
 | `bun run lint` / `lint:fix` | ESLint check / auto-fix |
 | `bun run test` | Unit tests |
 | `bun run typecheck` | Nuxt/Vue type checking |
+| `bun scripts/verify-live-sanity.ts` | Read-only smoke check of the production queries against the real Sanity project (anonymous, no writes or purges; skips without `NUXT_SANITY_PROJECT_ID`) |
 
 For containerized development, see [Local Container Development](#local-container-development).
 
@@ -295,7 +297,10 @@ Sanity generates `sanity-webhook-signature` automatically from the configured se
 secret belongs in the URL or payload. `_id` and `_type` are required; `operation` and
 `collectionChanged` are optional but enable selective collection invalidation.
 
-Use this projection for the template's current page-slug predicate; it preserves the document
+Replace the literal `"dataset"` with the dataset this webhook belongs to (it must equal the deployment's
+`NUXT_SANITY_DATASET`, default `production`): a delivery naming another dataset is acknowledged with 200 and
+ignored, with a server warning, so a staging webhook can never purge production. Omitting the field keeps the
+legacy behavior. Use this projection for the template's current page-slug predicate; it preserves the document
 identity on delete/unpublish and conservatively classifies other document types:
 
 <!-- webhook-projection:start -->
@@ -304,6 +309,7 @@ identity on delete/unpublish and conservatively classifies other document types:
   "_id": coalesce(after()._id, before()._id),
   "_type": coalesce(after()._type, before()._type),
   "operation": delta::operation(),
+  "dataset": "production",
   "collectionChanged": select(
     delta::operation() == "update" && coalesce(after()._type, before()._type) == "page"
       => delta::changedAny(slug),
@@ -350,6 +356,20 @@ Metadata is validated from the signed JSON body, not trusted from unsigned opera
 Arbitrary payload tag lists are ignored. Configure and verify the enhanced projection before claiming
 the precise A/home-only behavior for a deployment.
 
+### Environment alignment
+
+Frontend, Studio and webhook must target the same Sanity project and dataset in every environment:
+
+| Surface | Project | Dataset |
+|---|---|---|
+| Nuxt (public, sitemap, preview) | `NUXT_SANITY_PROJECT_ID` | `NUXT_SANITY_DATASET` (default `production`) |
+| Studio (`studio/`) | `SANITY_STUDIO_ID` | `SANITY_STUDIO_DATASET` |
+| Webhook | configured in the Sanity project | `"dataset"` literal in the projection |
+
+For staging use a separate dataset (or project) and set all three consistently, with a different
+`NUXT_SANITY_WEBHOOK_SECRET` per environment. A delivery whose `dataset` differs from the deployment is
+ignored with a warning in the function logs.
+
 ### Failed delivery and authorized recovery
 
 The handler acknowledges 202 only after its required purge succeeds. Netlify network errors and
@@ -360,6 +380,11 @@ with a 30-second request timeout. These finite retries are not a guaranteed deli
 If content is stale, inspect Sanity's webhook attempts/message logs, the HTTP status, and the affected
 document/collection dependency tags. Compare the live published value with fresh HTML and JSON
 requests and safe cache headers. With no daily expiry, exhausted retries require operator attention.
+
+Detect failures early instead of waiting for a report: alert on failed deliveries in the Sanity project's
+webhook attempt log (non-2xx responses), on Netlify function errors for `/api/cache/revalidate` (503 means the
+purge failed and will be retried; repeated 503 or 401 needs action), and on warnings containing
+`Ignored Sanity webhook for dataset` (a misrouted webhook).
 
 An authorized operator can use Netlify's authenticated tag-purge controls/API with the **explicit**
 `doc:<id>` and, if needed, `collection:<type>` tags and the intended site/deploy scope. Do not omit

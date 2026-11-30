@@ -14,6 +14,12 @@ describe('Sanity webhook validation', () => {
     })
   })
 
+  test('accepts an optional dataset and rejects invalid values', () => {
+    expect(parseRevalidateBody('{"_id":"A","_type":"page","dataset":"staging"}')).toMatchObject({ dataset: 'staging' })
+    expect(() => parseRevalidateBody('{"_id":"A","_type":"page","dataset":1}')).toThrow()
+    expect(() => parseRevalidateBody('{"_id":"A","_type":"page","dataset":"a/b"}')).toThrow()
+  })
+
   test('rejects missing and malformed document identifiers', () => {
     expect(() => parseRevalidateBody('{}')).toThrow()
     expect(() => parseRevalidateBody('{"_id":"page/about","_type":"page"}')).toThrow()
