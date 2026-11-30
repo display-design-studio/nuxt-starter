@@ -41,6 +41,7 @@ bun run dev             # http://localhost:3000
 | Variable | Required | Description |
 |---|---|---|
 | `NUXT_SANITY_PROJECT_ID` | Yes | Sanity project ID |
+| `NUXT_SANITY_DATASET` | No | Sanity dataset read by public endpoints, sitemap and preview; defaults to `production`. Keep it equal to Studio's `SANITY_STUDIO_DATASET` and to the webhook's `dataset`; see [Environment alignment](#environment-alignment) |
 | `NUXT_SANITY_TOKEN` | Yes | Private server token used only for visual editing and draft reads; public endpoint reads remain anonymous |
 | `NUXT_SANITY_VISUAL_EDITING_STUDIO_URL` | Yes | Sanity Studio URL for visual editing overlay |
 | `NUXT_SANITY_WEBHOOK_SECRET` | Yes (production) | Shared secret for `POST /api/cache/revalidate` (Sanity webhook) |
@@ -58,6 +59,8 @@ bun run dev             # http://localhost:3000
 | `bun run lint` / `lint:fix` | ESLint check / auto-fix |
 | `bun run test` | Unit tests |
 | `bun run typecheck` | Nuxt/Vue type checking |
+| `bun scripts/verify-staging.ts` | Gated check of edge cache, signed webhook, purge and regeneration on a staging deploy (see [Staging verification](#staging-verification)) |
+| `bun scripts/verify-live-sanity.ts` | Read-only smoke check of the production queries against the real Sanity project (anonymous, no writes or purges; skips without `NUXT_SANITY_PROJECT_ID`) |
 
 For containerized development, see [Local Container Development](#local-container-development).
 
@@ -164,6 +167,18 @@ Nuxt request event is not compatible with the installed Sanity helper's legacy H
 - GROQ params: `$lang` for locale, `$slug` for slug
 - Auto-imported by Nuxt — available in both server and app without explicit imports
 - Localized fields are objects keyed by locale (`title.en`): project them with `[$lang]`. Documents have no `language` field, and slugs are `localeSlug` objects (`slug[$lang].current`).
+- Project explicit fields, never `...`: each field is a conscious payload and dependency decision. Keep all locales only where needed (page `slug`, for alternates).
+- Resolve links in GROQ (`href`, using `$prefix`), not in components.
+
+### Checklist for a new query or document type
+
+1. **Projection:** explicit fields, localized with `[$lang]`; no `...`.
+2. **Dependencies:** the selector tags `doc:<id>` for every rendered document **and every referenced document whose fields appear in the response** (a linked page's slug, a referenced author), plus `collection:<type>` for filters, ordering and `[0]` selections. Collections that are always rendered are tagged even when empty.
+3. **Webhook classification:** every field used by a filter or sort must be in the signed projection's `delta::changedAny(...)` for that type; a displayed-only field must not be.
+4. **Webhook filter:** include the new type (and referenced types) if the filter is not empty.
+5. **Sitemap:** a routable type adds its `collection:<type>` to the sitemap tags.
+6. **Tests:** a groq-js fixture test for the query, a tags-vs-webhook coverage test (see `test/queryPipeline.test.ts`, `test/siteQuery.test.ts`), and `scripts/verify-cache-build.mjs` if it adds a rendered endpoint.
+7. **Private data:** never project fields that must stay private (see *Reserved content*).
 
 ## Caching
 
@@ -211,7 +226,7 @@ routeRules: {
 
 The `nitro:init` hook derives finite 86400-second overrides from the sitemap module's resolved
 root/index/named-locale paths and configured prefix. They are not covered by the year-long content
-rule. API, preview, and Sanity proxy routes keep their existing ISR opt-outs/no-store behavior.
+rule, and carry the `collection:page` tag. API, preview, and Sanity proxy routes keep their existing ISR opt-outs/no-store behavior.
 
 ### Preview bypass (`server/middleware/sanity-preview-cache.ts`)
 
@@ -295,7 +310,10 @@ Sanity generates `sanity-webhook-signature` automatically from the configured se
 secret belongs in the URL or payload. `_id` and `_type` are required; `operation` and
 `collectionChanged` are optional but enable selective collection invalidation.
 
-Use this projection for the template's current page-slug predicate; it preserves the document
+Replace the literal `"dataset"` with the dataset this webhook belongs to (it must equal the deployment's
+`NUXT_SANITY_DATASET`, default `production`): a delivery naming another dataset is acknowledged with 200 and
+ignored, with a server warning, so a staging webhook can never purge production. Omitting the field keeps the
+legacy behavior. Use this projection for the template's current page-slug predicate; it preserves the document
 identity on delete/unpublish and conservatively classifies other document types:
 
 <!-- webhook-projection:start -->
@@ -304,6 +322,7 @@ identity on delete/unpublish and conservatively classifies other document types:
   "_id": coalesce(after()._id, before()._id),
   "_type": coalesce(after()._type, before()._type),
   "operation": delta::operation(),
+  "dataset": "production",
   "collectionChanged": select(
     delta::operation() == "update" && coalesce(after()._type, before()._type) == "page"
       => delta::changedAny(slug),
@@ -323,6 +342,23 @@ The projection above is exercised by synthetic Delta-GROQ tests; this template d
 The home query uses `[0]`, so its selector also registers `collection:home` to handle a newly
 published home replacing the selected result. Derived projects must enforce unique localized
 page slugs in their CMS; ambiguous slug matches cannot provide reliable detail-page selection.
+
+### Header and footer (site chrome)
+
+Clients edit the `header` and `footer` singletons in Sanity. `GET /api/sanity/site` reads both in one
+query (`shared/utils/siteQuery.ts`) and `app/layouts/default.vue` renders them, falling back to the
+placeholder links until a header is published. Every HTML/JSON response that renders the chrome
+depends on `doc:<headerId>`, `doc:<footerId>`, the `doc:<id>` of every page their navigation links to
+(the link uses the page's localized slug, so a slug change must refresh the chrome) and
+`collection:header` / `collection:footer` (singleton selected by `[0]`; this also invalidates pages
+rendered before the first publication). The webhook needs no extra configuration: a header or footer
+edit purges its `doc:` tag, and a page slug change is already classified as a collection change that
+purges `doc:<pageId>`.
+
+A cache-miss HTML response performs two Sanity reads, one per content endpoint (page or home, plus
+site), each cached and invalidated independently; client navigation reuses the layout's data. If the
+site read fails the page renders without chrome and is `no-store`, so a page without its chrome is
+never cached. Add the header/footer document types to the webhook's filter if it is not empty.
 
 ### Query budget
 
@@ -350,6 +386,20 @@ Metadata is validated from the signed JSON body, not trusted from unsigned opera
 Arbitrary payload tag lists are ignored. Configure and verify the enhanced projection before claiming
 the precise A/home-only behavior for a deployment.
 
+### Environment alignment
+
+Frontend, Studio and webhook must target the same Sanity project and dataset in every environment:
+
+| Surface | Project | Dataset |
+|---|---|---|
+| Nuxt (public, sitemap, preview) | `NUXT_SANITY_PROJECT_ID` | `NUXT_SANITY_DATASET` (default `production`) |
+| Studio (`studio/`) | `SANITY_STUDIO_ID` | `SANITY_STUDIO_DATASET` |
+| Webhook | configured in the Sanity project | `"dataset"` literal in the projection |
+
+For staging use a separate dataset (or project) and set all three consistently, with a different
+`NUXT_SANITY_WEBHOOK_SECRET` per environment. A delivery whose `dataset` differs from the deployment is
+ignored with a warning in the function logs.
+
 ### Failed delivery and authorized recovery
 
 The handler acknowledges 202 only after its required purge succeeds. Netlify network errors and
@@ -360,6 +410,11 @@ with a 30-second request timeout. These finite retries are not a guaranteed deli
 If content is stale, inspect Sanity's webhook attempts/message logs, the HTTP status, and the affected
 document/collection dependency tags. Compare the live published value with fresh HTML and JSON
 requests and safe cache headers. With no daily expiry, exhausted retries require operator attention.
+
+Detect failures early instead of waiting for a report: alert on failed deliveries in the Sanity project's
+webhook attempt log (non-2xx responses), on Netlify function errors for `/api/cache/revalidate` (503 means the
+purge failed and will be retried; repeated 503 or 401 needs action), and on warnings containing
+`Ignored Sanity webhook for dataset` (a misrouted webhook).
 
 An authorized operator can use Netlify's authenticated tag-purge controls/API with the **explicit**
 `doc:<id>` and, if needed, `collection:<type>` tags and the intended site/deploy scope. Do not omit
@@ -387,19 +442,57 @@ webhook delay or extra cache layer is used.
 
 ### Sitemap freshness
 
-`server/api/__sitemap__/urls.ts` also reads the live published API, but only when the sitemap's URL
-source executes. The sitemap module retains its existing `cacheMaxAgeSeconds: 86400` setting and
-request-driven refresh. Its generated data/XML is not tagged for document-webhook invalidation;
-publishing, removing, or renaming a page does not force an immediate sitemap refresh.
-Resolved XML/index/locale route rules also retain a finite 86400-second ISR setting, rather than
-inheriting the application's year-long content retention. The source initializes its derived live
-client without passing the incompatible Nuxt request event into the legacy Sanity helper.
+`server/api/__sitemap__/urls.ts` reads the live published API when the sitemap's URL source executes.
+Sitemap XML/index/locale routes keep a finite 86400-second ISR window and are **tagged `collection:page`**
+(`shared/utils/sitemapCache.ts`). The signed webhook purges that tag when a page is created, deleted or
+changes slug (its projection marks only slug changes as collection changes), so those publications refresh the
+sitemap like any page; a content-only edit does not touch it. A listing type added to the sitemap must add its
+own `collection:<type>` tag there. The sitemap module enforces at least 10 minutes of its own cache
+(`cacheMaxAgeSeconds: 600`), so a warm instance can serve a map up to ten minutes old after a purge: the
+bound is minutes, not the previous 24 hours. It still does not determine when a search engine indexes a URL.
+The source initializes its derived live client without passing the incompatible Nuxt request event into the
+legacy Sanity helper.
 
-A reusable sitemap cache entry can therefore contain the previous URL set even after page HTML/JSON
-has been invalidated. Module stale-while-revalidate and downstream caching can add visibility delay.
-The configured 24-hour interval is not a strict publication-to-sitemap freshness bound, and it does
-not determine when a search engine will index a URL. Reading the source directly does not force the
-cached XML to regenerate. No additional sitemap tags, purge mechanism, or cache layer is introduced.
+### Crawlers, bandwidth and images
+
+- **Crawler policy** (`nuxt.config.ts`, `robots.blockAiBots: 'training'`): AI *training* crawlers are
+  disallowed; search engines and AI search/assistant fetchers stay allowed. To also refuse generic scrapers add
+  `blockNonSeoBots: true` (it can block third-party SEO tools). `robots.txt` is advisory: well-behaved bots obey,
+  abusive traffic needs the CDN's/WAF rules.
+- **Payloads:** queries project explicit fields; the page endpoint no longer returns whole documents.
+- **Images:** `<SanityPicture>` (`app/components/SanityPicture.vue`, helpers in `shared/utils/sanityImage.ts`)
+  renders Sanity CDN images with a width ladder, `auto=format`, intrinsic `width`/`height` and lazy loading;
+  project `url`, `width` and `height` (see `siteQuery`) and pass `sizes` that match the layout. Header/footer logos use it.
+- **Baseline before tuning:** cache hits avoid GROQ reads but still cost bandwidth, so measure first.
+  In Netlify: (1) *Analytics / Logs*, bandwidth by path and asset type; (2) request logs or a log drain
+  grouped by `User-Agent` for the top crawlers; (3) hit vs miss ratio of HTML and `/api/sanity/*` through the
+  `Cache-Status` response header ("Netlify Edge"; hit / fwd=miss) and function invocations for the
+  server function (misses that reach Nitro); (4) Sanity's usage dashboard for GROQ queries and API CDN requests
+  per day. Record these four numbers before changing rules, then compare after each change.
+
+### Reserved content
+
+Public handlers read Sanity anonymously. Everything published in a **public dataset can be queried directly**
+through the Sanity API by anyone, whatever the website exposes, and Sanity file/image URLs are public. For
+member-only or confidential areas do not rely on hiding routes: keep that content in a **private dataset**
+read with a server-side token that is never sent to the browser, authorize each request on the server, and
+serve private files through an authenticated route instead of public asset URLs. Such responses must be
+`no-store` or per-user cache keys, never the shared long-lived cache described above. The template has no
+reserved content, so it ships no implementation.
+
+### Staging verification
+
+`scripts/verify-staging.ts` exercises the real chain on a deployed staging site: a warmed page is an edge
+cache hit, a signed document-scoped webhook gets 202 (an unsigned one 401), the next request is regenerated
+and is cached again. It sends one signed webhook (`operation: update`, `collectionChanged: false`, purging only
+`doc:<id>`) and never runs in CI:
+
+```bash
+VERIFY_STAGING_URL=https://staging.example.com NUXT_SANITY_WEBHOOK_SECRET=... \
+VERIFY_DOC_ID=<published id> VERIFY_PAGE_PATH=/about bun scripts/verify-staging.ts
+```
+
+Run it after each deploy of a derived project's staging environment, and alert on its failure.
 
 ### Non-production verification checklist
 
@@ -423,10 +516,10 @@ perform those operations.
    or stega encoding, and draft-only edits must not purge public caches. Confirm preview still works
    after public requests in the same deployment. Exercise failure/recovery only on the authorized
    isolated target; verify retryable failure rather than false success.
-6. Verify the sitemap URL source reads current published slugs when executed, while reusable sitemap
-   XML can retain its prior URL set until normal refresh. Confirm the configured interval is 86400
-   seconds and the document webhook has no sitemap-specific invalidation. Do not force production
-   cache purges or wait 24 hours in CI to simulate this contract.
+6. Change a page's slug and confirm the webhook purge refreshes the sitemap routes (tagged
+   `collection:page`) so the new path replaces the old within the module's 10-minute cache bound, while a
+   content-only edit leaves it alone. Also confirm the 301 for a `redirect` document and that its edit
+   refreshes it. Do not force production cache purges or wait 24 hours to simulate this contract.
 7. Record observed markers, HTTP statuses, cache headers, and any unverified checks. Cache-tag headers
    can be stripped downstream, so verify their effect through regeneration, not header visibility alone.
    Never record tokens, cookies, signatures, authorization headers, or private content.
@@ -540,13 +633,37 @@ The data-fetching and caching wiring is already in place; only the template need
 
 ## i18n
 
-- Default locale: `en`. Active: `en` (`it` is disabled, its file is kept).
-- Active locales are defined once in `shared/utils/locales.ts`. `nuxt.config.ts` (i18n), the Sanity param validation and the sitemap all read it.
-- Locale files: `i18n/locales/en.json`, `i18n/locales/it.json`. UI strings live under `nav.*` and `error.*`.
-- Active locale via `useI18n().locale`.
-- `lang` is passed as a query param to all API endpoints and to GROQ queries as `$lang`.
-- To add a locale: uncomment or add its entry in `shared/utils/locales.ts` and create the corresponding JSON file.
+The template ships **bilingual (`en` default, `it`)** because the test Studio is bilingual: it exercises translated
+slugs, language alternates, redirects and the per-locale sitemap. A real project is usually trimmed.
+
+- Default locale: `en` (no URL prefix); other locales use a prefix such as `/it/...`.
+- Active locales are defined once in `shared/utils/locales.ts` (`code`, `name`, ISO `language`). `nuxt.config.ts` (i18n), the Sanity param validation and the sitemap all read it.
+- Locale files: `i18n/locales/<code>.json`. UI strings live under `nav.*` and `error.*`.
+- `lang` is passed as a query param to all API endpoints and to GROQ queries as `$lang`; `$prefix` (from `localePrefix()`) is the URL prefix for links resolved in GROQ.
 - Use `NuxtLinkLocale` instead of `NuxtLink` for internal links.
+
+**Single-language project:** remove the `it` entry from `shared/utils/locales.ts` and delete `i18n/locales/it.json`
+(tell the agent "this site is single-language"). Nothing else is locale-specific: prefixes, alternates and
+the sitemap follow the list. **Adding a language:** add its entry (with ISO `language`) and its JSON file.
+
+### Translated slugs and alternates
+
+Pages carry one slug per locale (`slug.<lang>.current`). `app/pages/[slug].vue` registers them with
+`useSetI18nParams()`, so the language switcher and the `hreflang` alternates (including `x-default`, emitted
+from `app/app.vue` through `useLocaleHead`) point to the translated path (`/about` ⇄ `/it/chi-siamo`). A
+locale without a slug gets no alternate and no sitemap entry. The canonical link is owned by Nuxt SEO.
+`i18n.baseUrl` comes from `NUXT_PUBLIC_SITE_URL` (or Netlify's `URL`) at build time: set it for every environment.
+
+### Redirects after a slug change
+
+Editors create a `redirect` document (Studio) with `from` (absolute path including the locale prefix, e.g.
+`/it/vecchio-slug`), `to` (path or http(s) URL) and `permanent`. When no page matches, `[slug].vue` asks
+`GET /api/sanity/redirect?path=...`; a match answers a real **301** (permanent) or **302**. The response is tagged
+`doc:<redirectId>` and `collection:redirect`, so the existing webhook refreshes it when the redirect is
+edited, created or removed (add the `redirect` type to the webhook filter if it is not empty). Redirects are
+not generated automatically: renaming a slug without creating the redirect leaves the old URL a 404. A
+page miss costs one extra Sanity read, only on 404s. Whether the CDN retains a 3xx under ISR must be confirmed
+on a deploy; correctness does not depend on it.
 
 ## Deployment
 

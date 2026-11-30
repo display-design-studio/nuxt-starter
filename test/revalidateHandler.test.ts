@@ -42,7 +42,7 @@ async function withWebhookFixture(
       hasFreshWebhookSignature,
       parseRevalidateBody,
       getRevalidateCacheTags,
-      useRuntimeConfig: () => ({ sanityWebhookSecret: secret }),
+      useRuntimeConfig: () => ({ sanityWebhookSecret: secret, sanityDataset: 'production' }),
     }, async () => run({ event, res, purgeCache }))
   }
   finally {
@@ -175,6 +175,36 @@ describe('signed cache revalidation handler', () => {
 
       await expect(handler(event)).rejects.toMatchObject({ statusCode: 400 })
       expect(purgeCache).not.toHaveBeenCalled()
+    })
+  })
+
+  test('ignores a delivery for another dataset without purging', async () => {
+    const rawBody = JSON.stringify({ _id: 'A', _type: 'page', dataset: 'staging' })
+    const signature = await encodeSignatureHeader(rawBody, Date.now(), secret)
+    await withWebhookFixture(rawBody, signature, async ({ event, purgeCache }) => {
+      const { default: handler } = await import('../server/api/cache/revalidate.post')
+      const response = await handler(event)
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('Ignored foreign dataset')
+      expect(purgeCache).not.toHaveBeenCalled()
+    })
+  })
+
+  test('purges when the delivery names the configured dataset', async () => {
+    const rawBody = JSON.stringify({
+      _id: 'A',
+      _type: 'page',
+      dataset: 'production',
+      operation: 'update',
+      collectionChanged: false,
+    })
+    const signature = await encodeSignatureHeader(rawBody, Date.now(), secret)
+    await withWebhookFixture(rawBody, signature, async ({ event, purgeCache }) => {
+      const { default: handler } = await import('../server/api/cache/revalidate.post')
+      expect((await handler(event)).status).toBe(202)
+      expect(purgeCache).toHaveBeenCalledWith({
+        tags: ['doc:A'],
+      })
     })
   })
 

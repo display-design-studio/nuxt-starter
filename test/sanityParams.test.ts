@@ -4,13 +4,14 @@ import { validateSanityLocale, validateSanitySlug } from '../server/utils/sanity
 describe('Sanity query parameter validation', () => {
   test('accepts supported locales and normal slugs', () => {
     expect(validateSanityLocale('en')).toBe('en')
+    expect(validateSanityLocale('it')).toBe('it')
     expect(validateSanitySlug('about-us')).toBe('about-us')
     expect(validateSanitySlug('chi-siamo')).toBe('chi-siamo')
   })
 
   test('rejects unsupported, repeated, and empty locale values', () => {
-    expect(() => validateSanityLocale('it')).toThrow()
-    expect(() => validateSanityLocale(['en', 'it'])).toThrow()
+    expect(() => validateSanityLocale('fr')).toThrow()
+    expect(() => validateSanityLocale(['en', 'fr'])).toThrow()
     expect(() => validateSanityLocale('')).toThrow()
   })
 

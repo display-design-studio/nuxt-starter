@@ -14,11 +14,24 @@ import { getDocumentCacheTags } from './cacheDependencies'
  * Pages have no `language` field: the locale lives in the `localeSlug` keys
  * (verified against the deployed schema).
  *
- * @returns `PageQueryResult` — full page document or `null` if not found.
+ * The projection lists the fields the Studio page schema defines. Add a field here on purpose:
+ * `slug` keeps every locale (alternates), the other localized fields are projected with `[$lang]`.
+ *
+ * @returns `PageQueryResult` — the projected page or `null` if not found.
  */
 export const pageQuery
   = defineQuery(`*[_type == "page" && slug[$lang].current == $slug][0]{
-  ...
+  _id,
+  _type,
+  "title": title[$lang],
+  slug,
+  "description": description[$lang],
+  "content": content[$lang],
+  "seo": seo{
+    "title": title[$lang],
+    "description": description[$lang],
+    "image": image.asset->url
+  }
 }`)
 
 export function getPageCacheTags(page: { _id: string }) {

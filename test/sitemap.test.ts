@@ -28,6 +28,8 @@ describe('sitemap entries', () => {
 
     expect(entries).toContainEqual({ loc: '/hello-world', _sitemap: 'en' })
     expect(entries).toContainEqual({ loc: '/about', _sitemap: 'en' })
+    expect(entries).toContainEqual({ loc: '/it/ciao-mondo', _sitemap: 'it' })
+    expect(entries.some(entry => entry.loc === '/it/about')).toBe(false)
     expect(entries.every(entry => SUPPORTED_LOCALES.includes(entry._sitemap))).toBe(true)
   })
 

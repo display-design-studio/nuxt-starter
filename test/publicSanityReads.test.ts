@@ -115,8 +115,8 @@ describe('published Sanity origin reads', () => {
     test(`${endpoint.name} rejects invalid parameters before reading Sanity`, async () => {
       const path = `/api/sanity/${endpoint.name}`
       const invalidQueries = [
-        'lang=it&slug=about',
-        'lang=en&lang=it&slug=about',
+        'lang=fr&slug=about',
+        'lang=en&lang=fr&slug=about',
         'lang=&slug=about',
         ...(endpoint.name === 'page'
           ? [
@@ -212,6 +212,7 @@ describe('published Sanity origin reads', () => {
       const { default: handler } = await import('../server/api/__sitemap__/urls')
       expect(await handler(event)).toEqual([
         { loc: '/live-slug', _sitemap: 'en' },
+        { loc: '/it/slug-it', _sitemap: 'it' },
       ])
     })
 

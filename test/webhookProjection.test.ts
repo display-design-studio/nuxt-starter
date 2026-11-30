@@ -53,6 +53,7 @@ describe('documented signed webhook projection', () => {
         _id: 'A',
         _type: 'page',
         operation: fixture.operation,
+        dataset: 'production',
         collectionChanged: fixture.collectionChanged,
       })
     }

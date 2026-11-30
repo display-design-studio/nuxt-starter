@@ -44,3 +44,6 @@ jobs:
           NUXT_SANITY_VISUAL_EDITING_STUDIO_URL: https://studio.example.test
           NUXT_PUBLIC_SITE_URL: https://example.test
       - run: node scripts/verify-cache-build.mjs
+      - run: bun scripts/verify-live-sanity.ts
+        env:
+          NUXT_SANITY_PROJECT_ID: ${{ vars.NUXT_SANITY_PROJECT_ID }}

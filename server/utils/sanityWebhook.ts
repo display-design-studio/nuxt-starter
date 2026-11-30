@@ -9,6 +9,7 @@ export interface RevalidateBody {
   _type: string
   operation?: RevalidateOperation
   collectionChanged?: boolean
+  dataset?: string
 }
 
 const maxSignatureAge = 5 * 60 * 1000
@@ -44,9 +45,13 @@ export function parseRevalidateBody(rawBody: string): RevalidateBody {
   const collectionChanged = 'collectionChanged' in value
     ? value.collectionChanged
     : undefined
+  const dataset = 'dataset' in value
+    ? value.dataset
+    : undefined
   if (
     (operation !== undefined && !isRevalidateOperation(operation))
     || (collectionChanged !== undefined && typeof collectionChanged !== 'boolean')
+    || (dataset !== undefined && (typeof dataset !== 'string' || !/^[\w-]{1,64}$/.test(dataset)))
   ) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid webhook metadata' })
   }
@@ -59,6 +64,9 @@ export function parseRevalidateBody(rawBody: string): RevalidateBody {
       : {}),
     ...(collectionChanged !== undefined
       ? { collectionChanged }
+      : {}),
+    ...(dataset !== undefined
+      ? { dataset: dataset as string }
       : {}),
   }
 }

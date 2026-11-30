@@ -38,6 +38,7 @@
     "@nuxt/hints": "1.1.6",
     "@sanity-labs/eslint-plugin": "^1.1.9",
     "eslint-plugin-tailwindcss": "^4.4.0",
+    "groq-js": "2.0.3",
     "typescript": "~6.0.3",
     "vue-tsc": "^3.3.14"
   },

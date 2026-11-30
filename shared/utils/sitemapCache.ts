@@ -1,3 +1,6 @@
+import { cacheProvider } from '../cache/provider'
+import { collectionCacheTag } from './cacheDependencies'
+
 interface ResolvedSitemapConfig {
   sitemapName: string
   isMultiSitemap: boolean
@@ -26,8 +29,15 @@ export function getSitemapCacheRouteRules(virtualConfig: string) {
       routes.add(`/${route.replace(/^\/+/, '')}`)
   }
 
+  // The sitemap lists pages by slug: tag it with the collection the webhook purges on page
+  // creation, deletion and slug changes (content-only edits do not touch it).
   return Object.fromEntries([...routes].map(route => [
     route,
-    { isr: 86400 },
+    {
+      isr: 86400,
+      headers: {
+        [cacheProvider.tagHeader]: collectionCacheTag('page'),
+      },
+    },
   ]))
 }

@@ -15,6 +15,9 @@ const fallbackSanityTypesUrl = new URL(
   import.meta.url,
 )
 
+// Frontend, preview and webhook must agree on the dataset; Studio uses SANITY_STUDIO_DATASET.
+const sanityDataset = process.env.NUXT_SANITY_DATASET || 'production'
+
 const cacheProvider = resolveCacheProvider(process.env)
 const cacheProviderDefine = {
   __CACHE_PROVIDER__: JSON.stringify(cacheProvider.id),
@@ -73,6 +76,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     sanityWebhookSecret: '',
+    // Server-only: webhook deliveries naming another dataset are ignored.
+    sanityDataset,
   },
 
   alias: {
@@ -133,11 +138,24 @@ export default defineNuxtConfig({
   i18n: {
     strategy: 'prefix_except_default',
     defaultLocale: DEFAULT_LOCALE,
-    locales: LOCALES.map(({ code, name }) => ({ code, name, file: `${code}.json` })),
+    // Absolute URLs for hreflang/canonical alternates (Netlify's `URL` is detected automatically).
+    baseUrl: process.env.NUXT_PUBLIC_SITE_URL || process.env.URL || 'http://localhost:3000',
+    locales: LOCALES.map(({ code, name, language }) => ({
+      code,
+      name,
+      language,
+      file: `${code}.json`,
+    })),
   },
 
   ogImage: {
     enabled: false,
+  },
+
+  // Block AI *training* crawlers; AI search/assistant fetchers and normal search bots stay allowed.
+  // Add `blockNonSeoBots: true` to also refuse generic scrapers (see README, Crawlers).
+  robots: {
+    blockAiBots: 'training',
   },
 
   schemaOrg: {
@@ -146,7 +164,7 @@ export default defineNuxtConfig({
 
   sanity: {
     projectId: process.env.NUXT_SANITY_PROJECT_ID,
-    dataset: 'production',
+    dataset: sanityDataset,
     apiVersion: '2026-03-10',
     perspective: 'published',
     useCdn: true,
@@ -159,6 +177,8 @@ export default defineNuxtConfig({
 
   sitemap: {
     sources: ['/api/__sitemap__/urls'],
-    cacheMaxAgeSeconds: 86400,
+    // The module enforces at least 10 minutes of its own cache; sitemap routes are also tagged
+    // (see `getSitemapCacheRouteRules`) so the page webhook purge refreshes them.
+    cacheMaxAgeSeconds: 600,
   },
 })
