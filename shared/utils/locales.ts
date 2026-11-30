@@ -20,3 +20,10 @@ export function localizedPath(locale: string, slug: string) {
     ? `/${slug}`
     : `/${locale}/${slug}`
 }
+
+/** URL prefix of a locale under `prefix_except_default`: empty for the default locale. */
+export function localePrefix(locale: string) {
+  return locale === DEFAULT_LOCALE
+    ? ''
+    : `/${locale}`
+}

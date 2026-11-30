@@ -9,6 +9,7 @@ import { getDocumentCacheTags, normalizeCacheTags } from '../shared/utils/cacheD
 import { getHomeCacheTags, homeQuery } from '../shared/utils/homeQuery'
 import { getPageCacheTags, pageQuery } from '../shared/utils/pageQuery'
 import { buildSitemapEntries, sitemapPagesQuery } from '../shared/utils/sitemap'
+import { getSiteCacheTags, siteQuery } from '../shared/utils/siteQuery'
 
 const projectId = process.env.NUXT_SANITY_PROJECT_ID
 if (!projectId || projectId === 'synthetic') {
@@ -50,6 +51,11 @@ try {
     check('home: published document with a valid id', !home._id.startsWith('drafts.') && home._type === 'home', home._id)
     check('home: valid cache tags', normalizeCacheTags(getHomeCacheTags(home)) !== null, getHomeCacheTags(home).join(','))
   }
+
+  const site = await client.fetch<Parameters<typeof getSiteCacheTags>[0]>(siteQuery, { lang: 'en', prefix: '' }, options)
+  if (!site.header && !site.footer)
+    warn('site', `no published header or footer in ${dataset}`)
+  check('site: query succeeds with valid cache tags', normalizeCacheTags(getSiteCacheTags(site)) !== null, getSiteCacheTags(site).join(','))
 
   const pages = await client.fetch<Array<{ slug?: Record<string, { current?: string } | null> | null }>>(sitemapPagesQuery, {}, options)
   const entries = buildSitemapEntries(pages)

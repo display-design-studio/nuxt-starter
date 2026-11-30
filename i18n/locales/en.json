@@ -5,7 +5,9 @@
   },
   "nav": {
     "home": "Home",
-    "example": "Example page"
+    "example": "Example page",
+    "main": "Main navigation",
+    "footer": "Footer navigation"
   },
   "error": {
     "notFound": "Page not found",

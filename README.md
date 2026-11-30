@@ -330,6 +330,23 @@ The home query uses `[0]`, so its selector also registers `collection:home` to h
 published home replacing the selected result. Derived projects must enforce unique localized
 page slugs in their CMS; ambiguous slug matches cannot provide reliable detail-page selection.
 
+### Header and footer (site chrome)
+
+Clients edit the `header` and `footer` singletons in Sanity. `GET /api/sanity/site` reads both in one
+query (`shared/utils/siteQuery.ts`) and `app/layouts/default.vue` renders them, falling back to the
+placeholder links until a header is published. Every HTML/JSON response that renders the chrome
+depends on `doc:<headerId>`, `doc:<footerId>`, the `doc:<id>` of every page their navigation links to
+(the link uses the page's localized slug, so a slug change must refresh the chrome) and
+`collection:header` / `collection:footer` (singleton selected by `[0]`; this also invalidates pages
+rendered before the first publication). The webhook needs no extra configuration: a header or footer
+edit purges its `doc:` tag, and a page slug change is already classified as a collection change that
+purges `doc:<pageId>`.
+
+A cache-miss HTML response performs two Sanity reads, one per content endpoint (page or home, plus
+site), each cached and invalidated independently; client navigation reuses the layout's data. If the
+site read fails the page renders without chrome and is `no-store`, so a page without its chrome is
+never cached. Add the header/footer document types to the webhook's filter if it is not empty.
+
 ### Query budget
 
 Each successful origin execution of the home/page endpoint performs one GROQ fetch. Include all
