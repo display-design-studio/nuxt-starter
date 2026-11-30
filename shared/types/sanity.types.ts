@@ -7,7 +7,17 @@ export type HomeQueryResult = {
 export type PageQueryResult = {
   _id: string
   _type: 'page'
-  [key: string]: unknown
+  title: string | null
+  slug: Record<string, { current?: string | null } | null> | null
+  description: string | null
+  content: unknown[] | null
+  seo: { title: string | null, description: string | null, image: string | null } | null
+} | null
+
+export type RedirectQueryResult = {
+  _id: string
+  to: string
+  permanent: boolean
 } | null
 
 interface SiteNavigationItem {

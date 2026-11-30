@@ -166,6 +166,7 @@ Nuxt request event is not compatible with the installed Sanity helper's legacy H
 - GROQ params: `$lang` for locale, `$slug` for slug
 - Auto-imported by Nuxt — available in both server and app without explicit imports
 - Localized fields are objects keyed by locale (`title.en`): project them with `[$lang]`. Documents have no `language` field, and slugs are `localeSlug` objects (`slug[$lang].current`).
+- Resolve links in GROQ (`href`, using `$prefix`), not in components.
 
 ## Caching
 
@@ -213,7 +214,7 @@ routeRules: {
 
 The `nitro:init` hook derives finite 86400-second overrides from the sitemap module's resolved
 root/index/named-locale paths and configured prefix. They are not covered by the year-long content
-rule. API, preview, and Sanity proxy routes keep their existing ISR opt-outs/no-store behavior.
+rule, and carry the `collection:page` tag. API, preview, and Sanity proxy routes keep their existing ISR opt-outs/no-store behavior.
 
 ### Preview bypass (`server/middleware/sanity-preview-cache.ts`)
 
@@ -429,19 +430,16 @@ webhook delay or extra cache layer is used.
 
 ### Sitemap freshness
 
-`server/api/__sitemap__/urls.ts` also reads the live published API, but only when the sitemap's URL
-source executes. The sitemap module retains its existing `cacheMaxAgeSeconds: 86400` setting and
-request-driven refresh. Its generated data/XML is not tagged for document-webhook invalidation;
-publishing, removing, or renaming a page does not force an immediate sitemap refresh.
-Resolved XML/index/locale route rules also retain a finite 86400-second ISR setting, rather than
-inheriting the application's year-long content retention. The source initializes its derived live
-client without passing the incompatible Nuxt request event into the legacy Sanity helper.
-
-A reusable sitemap cache entry can therefore contain the previous URL set even after page HTML/JSON
-has been invalidated. Module stale-while-revalidate and downstream caching can add visibility delay.
-The configured 24-hour interval is not a strict publication-to-sitemap freshness bound, and it does
-not determine when a search engine will index a URL. Reading the source directly does not force the
-cached XML to regenerate. No additional sitemap tags, purge mechanism, or cache layer is introduced.
+`server/api/__sitemap__/urls.ts` reads the live published API when the sitemap's URL source executes.
+Sitemap XML/index/locale routes keep a finite 86400-second ISR window and are **tagged `collection:page`**
+(`shared/utils/sitemapCache.ts`). The signed webhook purges that tag when a page is created, deleted or
+changes slug (its projection marks only slug changes as collection changes), so those publications refresh the
+sitemap like any page; a content-only edit does not touch it. A listing type added to the sitemap must add its
+own `collection:<type>` tag there. The sitemap module enforces at least 10 minutes of its own cache
+(`cacheMaxAgeSeconds: 600`), so a warm instance can serve a map up to ten minutes old after a purge: the
+bound is minutes, not the previous 24 hours. It still does not determine when a search engine indexes a URL.
+The source initializes its derived live client without passing the incompatible Nuxt request event into the
+legacy Sanity helper.
 
 ### Non-production verification checklist
 
@@ -465,10 +463,10 @@ perform those operations.
    or stega encoding, and draft-only edits must not purge public caches. Confirm preview still works
    after public requests in the same deployment. Exercise failure/recovery only on the authorized
    isolated target; verify retryable failure rather than false success.
-6. Verify the sitemap URL source reads current published slugs when executed, while reusable sitemap
-   XML can retain its prior URL set until normal refresh. Confirm the configured interval is 86400
-   seconds and the document webhook has no sitemap-specific invalidation. Do not force production
-   cache purges or wait 24 hours in CI to simulate this contract.
+6. Change a page's slug and confirm the webhook purge refreshes the sitemap routes (tagged
+   `collection:page`) so the new path replaces the old within the module's 10-minute cache bound, while a
+   content-only edit leaves it alone. Also confirm the 301 for a `redirect` document and that its edit
+   refreshes it. Do not force production cache purges or wait 24 hours to simulate this contract.
 7. Record observed markers, HTTP statuses, cache headers, and any unverified checks. Cache-tag headers
    can be stripped downstream, so verify their effect through regeneration, not header visibility alone.
    Never record tokens, cookies, signatures, authorization headers, or private content.
@@ -582,13 +580,37 @@ The data-fetching and caching wiring is already in place; only the template need
 
 ## i18n
 
-- Default locale: `en`. Active: `en` (`it` is disabled, its file is kept).
-- Active locales are defined once in `shared/utils/locales.ts`. `nuxt.config.ts` (i18n), the Sanity param validation and the sitemap all read it.
-- Locale files: `i18n/locales/en.json`, `i18n/locales/it.json`. UI strings live under `nav.*` and `error.*`.
-- Active locale via `useI18n().locale`.
-- `lang` is passed as a query param to all API endpoints and to GROQ queries as `$lang`.
-- To add a locale: uncomment or add its entry in `shared/utils/locales.ts` and create the corresponding JSON file.
+The template ships **bilingual (`en` default, `it`)** because the test Studio is bilingual: it exercises translated
+slugs, language alternates, redirects and the per-locale sitemap. A real project is usually trimmed.
+
+- Default locale: `en` (no URL prefix); other locales use a prefix such as `/it/...`.
+- Active locales are defined once in `shared/utils/locales.ts` (`code`, `name`, ISO `language`). `nuxt.config.ts` (i18n), the Sanity param validation and the sitemap all read it.
+- Locale files: `i18n/locales/<code>.json`. UI strings live under `nav.*` and `error.*`.
+- `lang` is passed as a query param to all API endpoints and to GROQ queries as `$lang`; `$prefix` (from `localePrefix()`) is the URL prefix for links resolved in GROQ.
 - Use `NuxtLinkLocale` instead of `NuxtLink` for internal links.
+
+**Single-language project:** remove the `it` entry from `shared/utils/locales.ts` and delete `i18n/locales/it.json`
+(tell the agent "this site is single-language"). Nothing else is locale-specific: prefixes, alternates and
+the sitemap follow the list. **Adding a language:** add its entry (with ISO `language`) and its JSON file.
+
+### Translated slugs and alternates
+
+Pages carry one slug per locale (`slug.<lang>.current`). `app/pages/[slug].vue` registers them with
+`useSetI18nParams()`, so the language switcher and the `hreflang` alternates (including `x-default`, emitted
+from `app/app.vue` through `useLocaleHead`) point to the translated path (`/about` ⇄ `/it/chi-siamo`). A
+locale without a slug gets no alternate and no sitemap entry. The canonical link is owned by Nuxt SEO.
+`i18n.baseUrl` comes from `NUXT_PUBLIC_SITE_URL` (or Netlify's `URL`) at build time: set it for every environment.
+
+### Redirects after a slug change
+
+Editors create a `redirect` document (Studio) with `from` (absolute path including the locale prefix, e.g.
+`/it/vecchio-slug`), `to` (path or http(s) URL) and `permanent`. When no page matches, `[slug].vue` asks
+`GET /api/sanity/redirect?path=...`; a match answers a real **301** (permanent) or **302**. The response is tagged
+`doc:<redirectId>` and `collection:redirect`, so the existing webhook refreshes it when the redirect is
+edited, created or removed (add the `redirect` type to the webhook filter if it is not empty). Redirects are
+not generated automatically: renaming a slug without creating the redirect leaves the old URL a 404. A
+page miss costs one extra Sanity read, only on 404s. Whether the CDN retains a 3xx under ISR must be confirmed
+on a deploy; correctness does not depend on it.
 
 ## Deployment
 

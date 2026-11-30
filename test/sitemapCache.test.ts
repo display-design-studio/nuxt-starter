@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { getSitemapCacheRouteRules } from '../shared/utils/sitemapCache'
 
+// Sitemap routes keep a finite ISR window and carry the page-collection tag the webhook purges.
+const sitemapRule = {
+  isr: 86400,
+  headers: { 'Netlify-Cache-Tag': 'collection:page' },
+}
+
 function virtualConfig(config: object) {
   return `export default ${JSON.stringify(config)}`
 }
@@ -17,10 +23,10 @@ describe('sitemap retention exceptions from resolved module metadata', () => {
       },
     }))
     expect(rules).toEqual({
-      '/sitemap.xml': { isr: 86400 },
-      '/sitemap_index.xml': { isr: 86400 },
-      '/__sitemap__/**': { isr: 86400 },
-      '/__sitemap__/en.xml': { isr: 86400 },
+      '/sitemap.xml': sitemapRule,
+      '/sitemap_index.xml': sitemapRule,
+      '/__sitemap__/**': sitemapRule,
+      '/__sitemap__/en.xml': sitemapRule,
     })
     expect(rules['/**']).toBeUndefined()
     expect(rules['/api/__sitemap__/urls']).toBeUndefined()
@@ -38,9 +44,9 @@ describe('sitemap retention exceptions from resolved module metadata', () => {
           it: { _route: `${path}/it.xml` },
         },
       }))
-      expect(rules[`${path}/en.xml`]).toEqual({ isr: 86400 })
-      expect(rules[`${path}/it.xml`]).toEqual({ isr: 86400 })
-      expect(rules['/sitemap_index.xml']).toEqual({ isr: 86400 })
+      expect(rules[`${path}/en.xml`]).toEqual(sitemapRule)
+      expect(rules[`${path}/it.xml`]).toEqual(sitemapRule)
+      expect(rules['/sitemap_index.xml']).toEqual(sitemapRule)
       expect(rules['/**']).toBeUndefined()
     }
   })
@@ -53,7 +59,7 @@ describe('sitemap retention exceptions from resolved module metadata', () => {
         main: { route: '/custom-map.xml' },
       },
     }))).toEqual({
-      '/custom-map.xml': { isr: 86400 },
+      '/custom-map.xml': sitemapRule,
     })
     expect(() => getSitemapCacheRouteRules('not a static export')).toThrow()
   })

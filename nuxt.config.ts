@@ -138,7 +138,14 @@ export default defineNuxtConfig({
   i18n: {
     strategy: 'prefix_except_default',
     defaultLocale: DEFAULT_LOCALE,
-    locales: LOCALES.map(({ code, name }) => ({ code, name, file: `${code}.json` })),
+    // Absolute URLs for hreflang/canonical alternates (Netlify's `URL` is detected automatically).
+    baseUrl: process.env.NUXT_PUBLIC_SITE_URL || process.env.URL || 'http://localhost:3000',
+    locales: LOCALES.map(({ code, name, language }) => ({
+      code,
+      name,
+      language,
+      file: `${code}.json`,
+    })),
   },
 
   ogImage: {
@@ -164,6 +171,8 @@ export default defineNuxtConfig({
 
   sitemap: {
     sources: ['/api/__sitemap__/urls'],
-    cacheMaxAgeSeconds: 86400,
+    // The module enforces at least 10 minutes of its own cache; sitemap routes are also tagged
+    // (see `getSitemapCacheRouteRules`) so the page webhook purge refreshes them.
+    cacheMaxAgeSeconds: 600,
   },
 })

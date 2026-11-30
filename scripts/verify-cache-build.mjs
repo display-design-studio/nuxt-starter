@@ -63,9 +63,35 @@ SanityClient.prototype.fetch = async function (query, params, options) {
   }
   if (query.includes('_type == "home"'))
     return { _id: 'synthetic-home', _type: 'home', title: 'Synthetic live home' }
-  if (params.slug === 'missing')
+  if (query.includes('_type == "redirect"')) {
+    return params.path === '/old-about'
+      ? { _id: 'synthetic-redirect', to: '/about', permanent: true }
+      : null
+  }
+  if (query.includes('defined(slug)')) {
+    return [
+      {
+        slug: {
+          en: { current: 'about' },
+          it: { current: 'chi-siamo' },
+        },
+      },
+    ]
+  }
+  if (params.slug === 'missing' || params.slug === 'old-about')
     return null
-  return { _id: 'synthetic-page', _type: 'page', title: 'Synthetic live page' }
+  return {
+    _id: 'synthetic-page',
+    _type: 'page',
+    title: 'Synthetic live page',
+    slug: {
+      en: { current: 'about' },
+      it: { current: 'chi-siamo' },
+    },
+    description: null,
+    content: null,
+    seo: null,
+  }
 }
 
 try {
@@ -127,7 +153,7 @@ try {
   }
   for (const [path, status, expectedCalls] of [
     ['/api/sanity/page?slug=missing', 404, 1],
-    ['/missing', 404, 2],
+    ['/missing', 404, 3],
     ['/api/sanity/page?slug=nested%2Fpage', 400, 0],
   ]) {
     calls = 0
@@ -140,6 +166,46 @@ try {
     assert.equal(response.headers.get('netlify-cache-tag'), null)
     console.log(`PASS ${path}: ${status}, no-store and no dependency tags`)
   }
+
+  // Bilingual template: translated slug route, alternates and language switch targets.
+  calls = 0
+  const italian = await handler(new Request('https://example.test/it/chi-siamo'))
+  const italianBody = await italian.text()
+  assert.equal(italian.status, 200)
+  assert.ok(italianBody.includes('Synthetic live page'))
+  const alternates = Object.fromEntries([
+    ...italianBody.matchAll(/<link[^>]*>/g),
+  ]
+    .map(([tag]) => tag)
+    .filter(tag => /rel="alternate"/.test(tag) && /hreflang=/.test(tag))
+    .map(tag => [/hreflang="([^"]+)"/.exec(tag)[1], /href="([^"]+)"/.exec(tag)[1]]))
+  assert.equal(new URL(alternates.it).pathname, '/it/chi-siamo', 'Italian alternate must use the translated slug')
+  assert.equal(new URL(alternates.en).pathname, '/about', 'English alternate must use the English slug')
+  assert.ok(alternates['x-default'], 'x-default alternate expected')
+  console.log('PASS /it/chi-siamo: translated slug route with hreflang alternates')
+
+  // Editor-managed redirect for a removed slug, tagged by its document.
+  calls = 0
+  const redirected = await handler(new Request('https://example.test/old-about', { redirect: 'manual' }))
+  await redirected.text()
+  assert.equal(redirected.status, 301)
+  assert.equal(new URL(redirected.headers.get('location'), 'https://example.test').pathname, '/about')
+  const redirectTags = (redirected.headers.get('netlify-cache-tag') ?? '').split(',')
+  for (const tag of ['doc:synthetic-redirect', 'collection:redirect'])
+    assert.ok(redirectTags.includes(tag), `redirect response must depend on ${tag}`)
+  console.log('PASS /old-about: 301 to /about with redirect dependency tags')
+
+  // Sitemap routes are refreshed by the page-collection purge.
+  for (const sitemapPath of ['/sitemap_index.xml', '/__sitemap__/it.xml']) {
+    const sitemap = await handler(new Request(`https://example.test${sitemapPath}`))
+    const xml = await sitemap.text()
+    assert.equal(sitemap.status, 200, `${sitemapPath} must resolve`)
+    assert.equal(sitemap.headers.get('netlify-cache-tag'), 'collection:page')
+    assert.match(sitemap.headers.get('netlify-cdn-cache-control') ?? '', /max-age=86400/)
+    if (sitemapPath.includes('it.xml'))
+      assert.ok(xml.includes('/it/chi-siamo'), 'Italian sitemap must list the translated slug')
+  }
+  console.log('PASS sitemap: tagged with collection:page and listing translated slugs')
 
   // A failed chrome read must not be cached: the page still renders, without chrome, as no-store.
   siteFails = true
