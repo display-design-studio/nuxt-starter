@@ -152,6 +152,12 @@ export default defineNuxtConfig({
     enabled: false,
   },
 
+  // Block AI *training* crawlers; AI search/assistant fetchers and normal search bots stay allowed.
+  // Add `blockNonSeoBots: true` to also refuse generic scrapers (see README, Crawlers).
+  robots: {
+    blockAiBots: 'training',
+  },
+
   schemaOrg: {
     enabled: false,
   },

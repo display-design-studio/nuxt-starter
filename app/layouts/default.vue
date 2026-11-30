@@ -25,7 +25,7 @@ const footer = computed(() => site.value?.footer)
       </NuxtLinkLocale>
     </nav>
     <header v-else>
-      <img v-if="header.logo?.url" :src="header.logo.url" :width="header.logo.width ?? undefined" :height="header.logo.height ?? undefined" alt="">
+      <SanityPicture v-if="header.logo?.url" :src="header.logo.url" :width="header.logo.width" :height="header.logo.height" :widths="[120, 240, 360]" sizes="160px" loading="eager" />
       <nav :aria-label="t('nav.main')">
         <template v-for="(item, index) in header.navigation ?? []" :key="index">
           <a v-if="item.label && item.href" :href="item.href">{{ item.label }}</a>
@@ -36,7 +36,7 @@ const footer = computed(() => site.value?.footer)
       <slot />
     </div>
     <footer v-if="footer">
-      <img v-if="footer.logo?.url" :src="footer.logo.url" :width="footer.logo.width ?? undefined" :height="footer.logo.height ?? undefined" alt="">
+      <SanityPicture v-if="footer.logo?.url" :src="footer.logo.url" :width="footer.logo.width" :height="footer.logo.height" :widths="[120, 240, 360]" sizes="160px" />
       <p v-if="footer.companyInfo">
         {{ footer.companyInfo }}
       </p>

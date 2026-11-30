@@ -59,6 +59,7 @@ bun run dev             # http://localhost:3000
 | `bun run lint` / `lint:fix` | ESLint check / auto-fix |
 | `bun run test` | Unit tests |
 | `bun run typecheck` | Nuxt/Vue type checking |
+| `bun scripts/verify-staging.ts` | Gated check of edge cache, signed webhook, purge and regeneration on a staging deploy (see [Staging verification](#staging-verification)) |
 | `bun scripts/verify-live-sanity.ts` | Read-only smoke check of the production queries against the real Sanity project (anonymous, no writes or purges; skips without `NUXT_SANITY_PROJECT_ID`) |
 
 For containerized development, see [Local Container Development](#local-container-development).
@@ -166,7 +167,18 @@ Nuxt request event is not compatible with the installed Sanity helper's legacy H
 - GROQ params: `$lang` for locale, `$slug` for slug
 - Auto-imported by Nuxt — available in both server and app without explicit imports
 - Localized fields are objects keyed by locale (`title.en`): project them with `[$lang]`. Documents have no `language` field, and slugs are `localeSlug` objects (`slug[$lang].current`).
+- Project explicit fields, never `...`: each field is a conscious payload and dependency decision. Keep all locales only where needed (page `slug`, for alternates).
 - Resolve links in GROQ (`href`, using `$prefix`), not in components.
+
+### Checklist for a new query or document type
+
+1. **Projection:** explicit fields, localized with `[$lang]`; no `...`.
+2. **Dependencies:** the selector tags `doc:<id>` for every rendered document **and every referenced document whose fields appear in the response** (a linked page's slug, a referenced author), plus `collection:<type>` for filters, ordering and `[0]` selections. Collections that are always rendered are tagged even when empty.
+3. **Webhook classification:** every field used by a filter or sort must be in the signed projection's `delta::changedAny(...)` for that type; a displayed-only field must not be.
+4. **Webhook filter:** include the new type (and referenced types) if the filter is not empty.
+5. **Sitemap:** a routable type adds its `collection:<type>` to the sitemap tags.
+6. **Tests:** a groq-js fixture test for the query, a tags-vs-webhook coverage test (see `test/queryPipeline.test.ts`, `test/siteQuery.test.ts`), and `scripts/verify-cache-build.mjs` if it adds a rendered endpoint.
+7. **Private data:** never project fields that must stay private (see *Reserved content*).
 
 ## Caching
 
@@ -440,6 +452,47 @@ own `collection:<type>` tag there. The sitemap module enforces at least 10 minut
 bound is minutes, not the previous 24 hours. It still does not determine when a search engine indexes a URL.
 The source initializes its derived live client without passing the incompatible Nuxt request event into the
 legacy Sanity helper.
+
+### Crawlers, bandwidth and images
+
+- **Crawler policy** (`nuxt.config.ts`, `robots.blockAiBots: 'training'`): AI *training* crawlers are
+  disallowed; search engines and AI search/assistant fetchers stay allowed. To also refuse generic scrapers add
+  `blockNonSeoBots: true` (it can block third-party SEO tools). `robots.txt` is advisory: well-behaved bots obey,
+  abusive traffic needs the CDN's/WAF rules.
+- **Payloads:** queries project explicit fields; the page endpoint no longer returns whole documents.
+- **Images:** `<SanityPicture>` (`app/components/SanityPicture.vue`, helpers in `shared/utils/sanityImage.ts`)
+  renders Sanity CDN images with a width ladder, `auto=format`, intrinsic `width`/`height` and lazy loading;
+  project `url`, `width` and `height` (see `siteQuery`) and pass `sizes` that match the layout. Header/footer logos use it.
+- **Baseline before tuning:** cache hits avoid GROQ reads but still cost bandwidth, so measure first.
+  In Netlify: (1) *Analytics / Logs*, bandwidth by path and asset type; (2) request logs or a log drain
+  grouped by `User-Agent` for the top crawlers; (3) hit vs miss ratio of HTML and `/api/sanity/*` through the
+  `Cache-Status` response header ("Netlify Edge"; hit / fwd=miss) and function invocations for the
+  server function (misses that reach Nitro); (4) Sanity's usage dashboard for GROQ queries and API CDN requests
+  per day. Record these four numbers before changing rules, then compare after each change.
+
+### Reserved content
+
+Public handlers read Sanity anonymously. Everything published in a **public dataset can be queried directly**
+through the Sanity API by anyone, whatever the website exposes, and Sanity file/image URLs are public. For
+member-only or confidential areas do not rely on hiding routes: keep that content in a **private dataset**
+read with a server-side token that is never sent to the browser, authorize each request on the server, and
+serve private files through an authenticated route instead of public asset URLs. Such responses must be
+`no-store` or per-user cache keys, never the shared long-lived cache described above. The template has no
+reserved content, so it ships no implementation.
+
+### Staging verification
+
+`scripts/verify-staging.ts` exercises the real chain on a deployed staging site: a warmed page is an edge
+cache hit, a signed document-scoped webhook gets 202 (an unsigned one 401), the next request is regenerated
+and is cached again. It sends one signed webhook (`operation: update`, `collectionChanged: false`, purging only
+`doc:<id>`) and never runs in CI:
+
+```bash
+VERIFY_STAGING_URL=https://staging.example.com NUXT_SANITY_WEBHOOK_SECRET=... \
+VERIFY_DOC_ID=<published id> VERIFY_PAGE_PATH=/about bun scripts/verify-staging.ts
+```
+
+Run it after each deploy of a derived project's staging environment, and alert on its failure.
 
 ### Non-production verification checklist
 

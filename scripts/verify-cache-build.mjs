@@ -14,7 +14,7 @@ let siteFails = false
 const siteChrome = {
   header: {
     _id: 'synthetic-header',
-    logo: null,
+    logo: { url: 'https://cdn.sanity.io/images/synthetic/production/logo-600x200.png', width: 600, height: 200 },
     navigation: [
       { label: 'About', internalId: 'synthetic-page', href: '/about' },
     ],
@@ -166,6 +166,21 @@ try {
     assert.equal(response.headers.get('netlify-cache-tag'), null)
     console.log(`PASS ${path}: ${status}, no-store and no dependency tags`)
   }
+
+  // Responsive logo from the Sanity CDN: ladder, automatic format and intrinsic size.
+  const homeBody = await (await handler(new Request('https://example.test/'))).text()
+  const logo = /<img[^>]*logo-600x200[^>]*>/.exec(homeBody)?.[0] ?? ''
+  assert.match(logo, /srcset="[^"]*w=120[^"]*auto=format[^"]*120w/, 'logo must have a responsive srcset with auto=format')
+  assert.match(logo, /width="600"/)
+  assert.match(logo, /height="200"/)
+  console.log('PASS header logo: responsive srcset, auto=format and intrinsic size')
+
+  // Crawler policy: AI training bots are blocked, ordinary crawlers stay allowed.
+  const robots = await (await handler(new Request('https://example.test/robots.txt'))).text()
+  assert.match(robots, /User-agent: GPTBot[\s\S]*?Disallow: \//i)
+  assert.match(robots, /User-agent: \*\s+Disallow:\s*(\n|$)/i)
+  assert.ok(!/User-agent: Googlebot[\s\S]*?Disallow: \//i.test(robots), 'search crawlers must stay allowed')
+  console.log('PASS robots.txt: AI training crawlers blocked, search crawlers allowed')
 
   // Bilingual template: translated slug route, alternates and language switch targets.
   calls = 0
