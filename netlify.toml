@@ -1,0 +1,36 @@
+# Netlify configuration. Build settings are detected automatically for Nuxt, so none are set here.
+#
+# BOT / ABUSE PROTECTION (rate limiting) -- every rule below is COMMENTED OUT on purpose.
+#
+# Rate limits depend on the project's traffic and Netlify plan, so enable them per project after
+# measuring the baseline (README, "Crawlers, bandwidth and images") and verify them on staging
+# (README, "Firewall and rate limiting"). Facts from the Netlify docs
+# (https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/):
+#   - code-based rules exist on all plans, but only 2 per project on Free/Personal and 5 on Pro;
+#   - they target paths only; per-IP aggregation ("ip") works on every plan, while
+#     aggregate_by = ["domain"] and rules by user-agent/header/geo/IP range are Enterprise-only (UI);
+#   - an exceeded limit answers 429 and can take up to ~10 seconds to start applying;
+#   - rate limits cannot be set in a `_redirects` file; function limits go in the function's own config.
+# A rule keeps the plan's budget: with 2 rules, use one for the whole site and one for /api/*.
+#
+# Rule 1 -- whole-site backstop: per-IP cap, generous enough for a page load with all its assets.
+# [[redirects]]
+#   from = "/*"
+#   to = "/:splat"
+#
+#   [redirects.rate_limit]
+#     window_limit = 1000
+#     window_size = 60
+#     aggregate_by = ["ip", "domain"]
+#
+# Rule 2 -- /api/*: JSON content is cached, so only cache misses reach Nitro and Sanity.
+# Cache hits are served by the CDN before application code, which makes an abusive client's misses
+# (random slugs, query strings) the cost worth capping.
+# [[redirects]]
+#   from = "/api/*"
+#   to = "/api/:splat"
+#
+#   [redirects.rate_limit]
+#     window_limit = 120
+#     window_size = 60
+#     aggregate_by = ["ip", "domain"]
