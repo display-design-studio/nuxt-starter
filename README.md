@@ -470,6 +470,35 @@ legacy Sanity helper.
   server function (misses that reach Nitro); (4) Sanity's usage dashboard for GROQ queries and API CDN requests
   per day. Record these four numbers before changing rules, then compare after each change.
 
+### Firewall and rate limiting
+
+`robots.txt` only stops well-behaved crawlers. Abusive traffic needs rules at the CDN. What Netlify
+offers, and what is available **without an Enterprise plan** (per the
+[Netlify rate-limiting docs](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/)):
+
+| Control | Where | Non-Enterprise |
+|---|---|---|
+| Path-based rate limit (per IP) | `netlify.toml` (`[redirects.rate_limit]`) | Yes: 2 rules per project on Free/Personal, 5 on Pro |
+| Function rate limit | `rateLimit` in the function's `config` export (window max 180 s) | Yes, but the Nitro server function is generated: prefer the `/api/*` rule above |
+| Shared per-domain limit (`aggregate_by = ["domain"]`) | `netlify.toml` | No |
+| Rules by user-agent, header, cookie, geolocation, IP range | Netlify UI | No |
+| WAF / firewall traffic rules | Netlify UI | Plan-dependent: check your plan |
+| Bot protection beyond rate limits | Partner integrations such as Arcjet | Third-party |
+
+`netlify.toml` ships with two **commented-out** rules (whole site, and `/api/*`) sized for the 2-rule
+budget. Enable them per project, not in the template, because the right numbers depend on traffic:
+
+1. Measure the baseline first (see *Crawlers, bandwidth and images*), then uncomment the rules and adjust
+   `window_limit` above normal peak traffic per IP. Counting happens after DDoS, firewall and WAF rules.
+2. Deploy to staging and check the deploy log: an invalid rule does not fail the deploy, it is only reported.
+3. Prove the rule: send a burst above the limit (e.g. `for i in $(seq 1 200); do curl -s -o /dev/null -w "%{http_code}\n" https://staging.example.com/api/sanity/home?lang=en; done | sort | uniq -c`)
+   and expect `429` responses. Enforcement can lag by up to ~10 seconds.
+4. Make sure the Sanity webhook (`/api/cache/revalidate`) and your monitoring are not throttled: they are few
+   requests from fixed sources, far below the limits suggested here.
+
+Unverified in this template: whether a limited rewrite to its own path behaves as expected for the Nuxt
+server route on your plan. Confirm it on staging (step 3) before relying on it.
+
 ### Reserved content
 
 Public handlers read Sanity anonymously. Everything published in a **public dataset can be queried directly**
