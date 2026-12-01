@@ -90,6 +90,12 @@ This repo already expects that path: `nuxt.config.ts` aliases `#sanity-types` to
 GROQ query results are typed end-to-end. Until then the alias falls back to the minimal
 checked-in types under `shared/types/`. Import query results from `#sanity-types`.
 
+`bun run typecheck` passes both without the Studio (fallback types) and with it. Two details make that work:
+`nuxt.config.ts` maps `@sanity/client` to the app's copy for the app and server tsconfigs (the Studio installs its
+own copy, and its generated types augment that package, which TypeScript otherwise reports as "module cannot be
+found"), and localized projections such as `title[$lang]` are read through `asString()` because typegen cannot type a
+dynamic key (it infers an array of locale objects for what is a string).
+
 ## Project Structure & Data Flow
 
 ```
