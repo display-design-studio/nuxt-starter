@@ -27,10 +27,12 @@ if (error.value || !page.value) {
 }
 
 if (page.value) {
-  // Translated slugs drive the language switcher and the hreflang/canonical alternates.
+  // Translated slugs drive the language switcher and the hreflang/canonical alternates. The generated
+  // `LocaleSlug` only has the Studio's languages as keys; index it by the active locale codes.
+  const slugs = page.value.slug as Record<string, { current?: string | null } | null | undefined> | null
   setI18nParams(Object.fromEntries(
     SUPPORTED_LOCALES.flatMap((code) => {
-      const slug = page.value?.slug?.[code]?.current
+      const slug = slugs?.[code]?.current
       return slug
         ? [
             [
@@ -42,9 +44,9 @@ if (page.value) {
     }),
   ))
   useSeoMeta({
-    title: page.value.seo?.title || page.value.title,
-    description: page.value.seo?.description || page.value.description,
-    ogImage: page.value.seo?.image,
+    title: asString(page.value.seo?.title) || asString(page.value.title),
+    description: asString(page.value.seo?.description) || asString(page.value.description),
+    ogImage: asString(page.value.seo?.image),
   })
   useCacheTag(getPageCacheTags(page.value))
 }

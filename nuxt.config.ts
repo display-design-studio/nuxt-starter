@@ -120,6 +120,18 @@ export default defineNuxtConfig({
   },
   compatibilityDate: '2025-07-15',
 
+  typescript: {
+    tsConfig: {
+      compilerOptions: {
+        paths: {
+          // `studio/` installs its own @sanity/client. Its generated types augment that package, so point every
+          // import at the app's copy: otherwise the augmentation targets a module the program never loads.
+          '@sanity/client': ['../node_modules/@sanity/client'],
+        },
+      },
+    },
+  },
+
   vite: {
     define: cacheProviderDefine,
     plugins: [
@@ -128,6 +140,15 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    typescript: {
+      tsConfig: {
+        compilerOptions: {
+          paths: {
+            '@sanity/client': ['../node_modules/@sanity/client'],
+          },
+        },
+      },
+    },
     // Only an explicit NUXT_CACHE_PROVIDER sets the preset; otherwise Nitro detects it as before.
     ...(cacheProvider.preset
       ? { preset: cacheProvider.preset }
