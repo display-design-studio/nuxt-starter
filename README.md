@@ -447,10 +447,13 @@ Sitemap XML/index/locale routes keep a finite 86400-second ISR window and are **
 (`shared/utils/sitemapCache.ts`). The signed webhook purges that tag when a page is created, deleted or
 changes slug (its projection marks only slug changes as collection changes), so those publications refresh the
 sitemap like any page; a content-only edit does not touch it. A listing type added to the sitemap must add its
-own `collection:<type>` tag there. The sitemap module enforces at least 10 minutes of its own cache
-(`cacheMaxAgeSeconds: 600`), so a warm instance can serve a map up to ten minutes old after a purge: the
-bound is minutes, not the previous 24 hours. It still does not determine when a search engine indexes a URL.
-The source initializes its derived live client without passing the incompatible Nuxt request event into the
+own `collection:<type>` tag there. The sitemap module's own cache is switched off
+(`sitemap.runtimeCacheStorage: { driver: 'null' }`): it is stale-while-revalidate, so the regeneration that follows a
+purge would otherwise read the *previous* list and the ISR entry would keep it for up to a day (observed on a
+live deploy). With it off, the ISR entry is the only cache and a purge is followed by a fresh read of the
+published slugs. `cacheMaxAgeSeconds: 600` is only the browser/crawler `Cache-Control`. Publication-to-sitemap
+latency is therefore the webhook delivery plus one regeneration; it still does not determine when a search engine
+indexes a URL. The source initializes its derived live client without passing the incompatible Nuxt request event into the
 legacy Sanity helper.
 
 ### Crawlers, bandwidth and images
@@ -546,7 +549,7 @@ perform those operations.
    after public requests in the same deployment. Exercise failure/recovery only on the authorized
    isolated target; verify retryable failure rather than false success.
 6. Change a page's slug and confirm the webhook purge refreshes the sitemap routes (tagged
-   `collection:page`) so the new path replaces the old within the module's 10-minute cache bound, while a
+   `collection:page`) so the new path replaces the old on the next request, while a
    content-only edit leaves it alone. Also confirm the 301 for a `redirect` document and that its edit
    refreshes it. Do not force production cache purges or wait 24 hours to simulate this contract.
 7. Record observed markers, HTTP statuses, cache headers, and any unverified checks. Cache-tag headers

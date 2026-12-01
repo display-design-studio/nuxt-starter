@@ -9,7 +9,7 @@ The template's test Studio is bilingual (EN/IT) while Nuxt ships with English on
 - Activate `it` in the template (`shared/utils/locales.ts`); document how a single-language project removes it.
 - Pages publish per-locale slugs to the i18n layer so the language switcher and the `hreflang`/canonical links point to the translated path (`/about` ⇄ `/it/chi-siamo`).
 - Add editor-managed redirects (`redirect` documents: from path, to path, permanent flag) served by a tagged `redirect` endpoint; a page miss that matches a redirect answers with a real 301/302 instead of a 404.
-- Tag sitemap routes with `collection:page` so the existing webhook purge (create/delete/slug change) refreshes them, and shorten the sitemap module cache to 10 minutes.
+- Tag sitemap routes with `collection:page` so the existing webhook purge (create/delete/slug change) refreshes them, and switch off the sitemap module's own stale-while-revalidate cache so a regeneration after a purge reads live slugs.
 - Studio (sanity-starter, separate repo): Presentation Tool resolves every language's slug and the `/it/:slug` route; add the `redirect` document type.
 
 ## Capabilities
