@@ -36,7 +36,8 @@ export default defineEventHandler(async (event) => {
 
   const tags = getRevalidateCacheTags(body)
   if (tags.length === 0)
-    return new Response('Ignored unpublished document', { status: 200 })
+    // Drafts, versions and Sanity system documents (assets) never change published content.
+    return new Response('Ignored document without cache dependencies', { status: 200 })
 
   try {
     await purgeCacheTags(tags)

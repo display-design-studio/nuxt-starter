@@ -106,6 +106,24 @@ describe('signed cache revalidation handler', () => {
     })
   }
 
+  test('a signed Sanity system document (image upload) is acknowledged without a purge', async () => {
+    const rawBody = JSON.stringify({
+      _id: 'image-abc-793x800-jpg',
+      _type: 'sanity.imageAsset',
+      operation: 'create',
+      collectionChanged: true,
+      dataset: 'production',
+    })
+    const signature = await encodeSignatureHeader(rawBody, Date.now(), secret)
+    await withWebhookFixture(rawBody, signature, async ({ event, purgeCache }) => {
+      const { default: handler } = await import('../server/api/cache/revalidate.post')
+      const response = await handler(event)
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('Ignored document without cache dependencies')
+      expect(purgeCache).not.toHaveBeenCalled()
+    })
+  })
+
   test('authenticated draft/version events do not purge published caches', async () => {
     for (const _id of ['drafts.A', 'versions.release.A']) {
       const rawBody = JSON.stringify({ _id, _type: 'article' })
