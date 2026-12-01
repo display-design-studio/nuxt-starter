@@ -25,10 +25,7 @@ export default defineEventHandler(async (event) => {
   try {
     result = await sanity.fetch<SiteQueryResult>(
       siteQuery,
-      {
-        lang: locale,
-        prefix: localePrefix(locale),
-      },
+      { lang: locale },
       { stega: false },
     )
   }

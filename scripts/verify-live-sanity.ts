@@ -8,7 +8,6 @@ import { createClient } from '@sanity/client'
 import { getDocumentCacheTags, normalizeCacheTags } from '../shared/utils/cacheDependencies'
 import { getHomeCacheTags, homeQuery } from '../shared/utils/homeQuery'
 import { getPageCacheTags, pageQuery } from '../shared/utils/pageQuery'
-import { redirectQuery } from '../shared/utils/redirectQuery'
 import { buildSitemapEntries, sitemapPagesQuery } from '../shared/utils/sitemap'
 import { getSiteCacheTags, siteQuery } from '../shared/utils/siteQuery'
 
@@ -53,7 +52,7 @@ try {
     check('home: valid cache tags', normalizeCacheTags(getHomeCacheTags(home)) !== null, getHomeCacheTags(home).join(','))
   }
 
-  const site = await client.fetch<Parameters<typeof getSiteCacheTags>[0]>(siteQuery, { lang: 'en', prefix: '' }, options)
+  const site = await client.fetch<Parameters<typeof getSiteCacheTags>[0]>(siteQuery, { lang: 'en' }, options)
   if (!site.header && !site.footer)
     warn('site', `no published header or footer in ${dataset}`)
   check('site: query succeeds with valid cache tags', normalizeCacheTags(getSiteCacheTags(site)) !== null, getSiteCacheTags(site).join(','))
@@ -76,9 +75,6 @@ try {
 
   const missing = await client.fetch(pageQuery, { lang: 'en', slug: '__verify-missing-slug__' }, options)
   check('page: unknown slug returns null (endpoint answers 404)', missing === null)
-
-  const noRedirect = await client.fetch(redirectQuery, { path: '/__verify-no-redirect__' }, options)
-  check('redirect: query succeeds and an unknown path has no redirect', noRedirect === null)
 
   const drafts = await client.fetch<number>('count(*[_id in path("drafts.**")])', {}, options)
   check('published perspective hides drafts', drafts === 0, `${drafts} drafts visible`)

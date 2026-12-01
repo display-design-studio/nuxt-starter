@@ -168,7 +168,7 @@ Nuxt request event is not compatible with the installed Sanity helper's legacy H
 - Auto-imported by Nuxt — available in both server and app without explicit imports
 - Localized fields are objects keyed by locale (`title.en`): project them with `[$lang]`. Documents have no `language` field, and slugs are `localeSlug` objects (`slug[$lang].current`).
 - Project explicit fields, never `...`: each field is a conscious payload and dependency decision. Keep all locales only where needed (page `slug`, for alternates).
-- Resolve links in GROQ (`href`, using `$prefix`), not in components.
+- Resolve links in GROQ (`type` + `href`), not in components: internal hrefs are paths without the locale prefix and are rendered with `NuxtLinkLocale`, which adds it.
 
 ### Checklist for a new query or document type
 
@@ -303,7 +303,7 @@ The handler also defensively skips those document namespaces after authenticatin
 | Events | Create, update, delete (including unpublish) |
 | Draft/version events | Disabled |
 | Secret | Same private value as deployment variable `NUXT_SANITY_WEBHOOK_SECRET` |
-| Filter | Empty, or all document types used by pages, listings and rendered references |
+| Filter | Empty, or all document types used by pages, listings and rendered references. To skip Sanity system documents (image/file assets) at the source use `!(_type match "sanity.*")`; the handler also acknowledges them with 200 and no purge |
 | Projection | Signed JSON fields from the GROQ projection below |
 
 Sanity generates `sanity-webhook-signature` automatically from the configured secret. No token or
@@ -359,6 +359,10 @@ A cache-miss HTML response performs two Sanity reads, one per content endpoint (
 site), each cached and invalidated independently; client navigation reuses the layout's data. If the
 site read fails the page renders without chrome and is `no-store`, so a page without its chrome is
 never cached. Add the header/footer document types to the webhook's filter if it is not empty.
+
+Links are rendered by `app/components/SiteLink.vue`: an internal link (`type: "internal"`) goes through
+`NuxtLinkLocale`, which adds the locale prefix to the path the query resolved (`/about`, or the Italian slug
+`/chi-siamo` → `/it/chi-siamo`); external and file links stay absolute `NuxtLink`s.
 
 ### Query budget
 
@@ -550,8 +554,7 @@ perform those operations.
    isolated target; verify retryable failure rather than false success.
 6. Change a page's slug and confirm the webhook purge refreshes the sitemap routes (tagged
    `collection:page`) so the new path replaces the old on the next request, while a
-   content-only edit leaves it alone. Also confirm the 301 for a `redirect` document and that its edit
-   refreshes it. Do not force production cache purges or wait 24 hours to simulate this contract.
+   content-only edit leaves it alone. Renaming a slug does not keep the old URL: it answers 404. Do not force production cache purges or wait 24 hours to simulate this contract.
 7. Record observed markers, HTTP statuses, cache headers, and any unverified checks. Cache-tag headers
    can be stripped downstream, so verify their effect through regeneration, not header visibility alone.
    Never record tokens, cookies, signatures, authorization headers, or private content.
@@ -666,12 +669,12 @@ The data-fetching and caching wiring is already in place; only the template need
 ## i18n
 
 The template ships **bilingual (`en` default, `it`)** because the test Studio is bilingual: it exercises translated
-slugs, language alternates, redirects and the per-locale sitemap. A real project is usually trimmed.
+slugs, language alternates and the per-locale sitemap. A real project is usually trimmed.
 
 - Default locale: `en` (no URL prefix); other locales use a prefix such as `/it/...`.
 - Active locales are defined once in `shared/utils/locales.ts` (`code`, `name`, ISO `language`). `nuxt.config.ts` (i18n), the Sanity param validation and the sitemap all read it.
 - Locale files: `i18n/locales/<code>.json`. UI strings live under `nav.*` and `error.*`.
-- `lang` is passed as a query param to all API endpoints and to GROQ queries as `$lang`; `$prefix` (from `localePrefix()`) is the URL prefix for links resolved in GROQ.
+- `lang` is passed as a query param to all API endpoints and to GROQ queries as `$lang`.
 - Use `NuxtLinkLocale` instead of `NuxtLink` for internal links.
 
 **Single-language project:** remove the `it` entry from `shared/utils/locales.ts` and delete `i18n/locales/it.json`
@@ -685,17 +688,6 @@ Pages carry one slug per locale (`slug.<lang>.current`). `app/pages/[slug].vue` 
 from `app/app.vue` through `useLocaleHead`) point to the translated path (`/about` ⇄ `/it/chi-siamo`). A
 locale without a slug gets no alternate and no sitemap entry. The canonical link is owned by Nuxt SEO.
 `i18n.baseUrl` comes from `NUXT_PUBLIC_SITE_URL` (or Netlify's `URL`) at build time: set it for every environment.
-
-### Redirects after a slug change
-
-Editors create a `redirect` document (Studio) with `from` (absolute path including the locale prefix, e.g.
-`/it/vecchio-slug`), `to` (path or http(s) URL) and `permanent`. When no page matches, `[slug].vue` asks
-`GET /api/sanity/redirect?path=...`; a match answers a real **301** (permanent) or **302**. The response is tagged
-`doc:<redirectId>` and `collection:redirect`, so the existing webhook refreshes it when the redirect is
-edited, created or removed (add the `redirect` type to the webhook filter if it is not empty). Redirects are
-not generated automatically: renaming a slug without creating the redirect leaves the old URL a 404. A
-page miss costs one extra Sanity read, only on 404s. Whether the CDN retains a 3xx under ISR must be confirmed
-on a deploy; correctness does not depend on it.
 
 ## Deployment
 

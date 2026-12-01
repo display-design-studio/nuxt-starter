@@ -20,6 +20,25 @@ describe('Sanity webhook validation', () => {
     expect(() => parseRevalidateBody('{"_id":"A","_type":"page","dataset":"a/b"}')).toThrow()
   })
 
+  test('accepts Sanity system documents but they never produce cache tags', () => {
+    // Uploading an image creates a sanity.imageAsset document that the webhook delivers when its filter is empty.
+    const body = parseRevalidateBody('{"_id":"image-abc-793x800-jpg","_type":"sanity.imageAsset","operation":"create","collectionChanged":true,"dataset":"production"}')
+    expect(body._type).toBe('sanity.imageAsset')
+    expect(getRevalidateCacheTags(body)).toEqual([])
+    expect(getRevalidateCacheTags({ _id: 'file-x-pdf', _type: 'sanity.fileAsset' })).toEqual([])
+  })
+
+  test('still rejects malformed types', () => {
+    for (const _type of [
+      'sanity.',
+      'sanity.a/b',
+      'other.type',
+      'a b',
+      `sanity.${'x'.repeat(101)}`,
+    ])
+      expect(() => parseRevalidateBody(JSON.stringify({ _id: 'A', _type }))).toThrow()
+  })
+
   test('rejects missing and malformed document identifiers', () => {
     expect(() => parseRevalidateBody('{}')).toThrow()
     expect(() => parseRevalidateBody('{"_id":"page/about","_type":"page"}')).toThrow()

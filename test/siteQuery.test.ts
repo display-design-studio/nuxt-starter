@@ -1,17 +1,13 @@
 import { describe, expect, mock, test } from 'bun:test'
 import { evaluate, parse } from 'groq-js'
 import { getRevalidateCacheTags } from '../server/utils/sanityWebhook'
-import { localePrefix } from '../shared/utils/locales'
 import { getSiteCacheTags, siteQuery } from '../shared/utils/siteQuery'
 import { createTestEvent, withTestGlobals } from './helpers/nitro'
 
 type Doc = Record<string, unknown> & { _id: string, _type: string }
 
 async function run<T>(dataset: Doc[], lang = 'en') {
-  const params = {
-    lang,
-    prefix: localePrefix(lang),
-  }
+  const params = { lang }
   const value = await evaluate(parse(siteQuery, { params }), { dataset, params })
   return await value.get() as T
 }
@@ -61,12 +57,27 @@ const footer: Doc = {
 const dataset = [header, footer, about, home]
 
 describe('site query', () => {
-  test('projects localized labels, text and ready-to-use hrefs', async () => {
+  test('projects localized labels, text, link type and the resolved target', async () => {
     const site = await run<any>(dataset)
     expect(site.header.navigation).toEqual([
-      { label: 'About', internalId: 'page-about', href: '/about' },
-      { label: 'Home', internalId: 'home', href: '/' },
-      { label: 'Docs', internalId: null, href: 'https://example.com' },
+      {
+        label: 'About',
+        type: 'internal',
+        internalId: 'page-about',
+        href: '/about',
+      },
+      {
+        label: 'Home',
+        type: 'internal',
+        internalId: 'home',
+        href: '/',
+      },
+      {
+        label: 'Docs',
+        type: 'external',
+        internalId: null,
+        href: 'https://example.com',
+      },
     ])
     expect(site.footer.companyInfo).toBe('Acme Ltd')
     expect(site.footer.socials).toEqual([
@@ -74,10 +85,16 @@ describe('site query', () => {
     ])
   })
 
-  test('hrefs follow the locale prefix of the active locale', async () => {
+  test('internal hrefs carry the slug of the active locale and never a locale prefix', async () => {
+    // NuxtLinkLocale adds `/it` itself: a prefix here would be doubled.
     const it = await run<any>(dataset, 'it')
-    expect(it.header.navigation[0]).toEqual({ label: 'Chi siamo', internalId: 'page-about', href: '/it/chi-siamo' })
-    expect(it.header.navigation[1].href).toBe('/it')
+    expect(it.header.navigation[0]).toEqual({
+      label: 'Chi siamo',
+      type: 'internal',
+      internalId: 'page-about',
+      href: '/chi-siamo',
+    })
+    expect(it.header.navigation[1].href).toBe('/')
     expect(it.footer.companyInfo).toBe('Acme Srl')
   })
 
@@ -200,7 +217,6 @@ describe('site endpoint', () => {
       setPublicCdnCache,
       getSanityLocale,
       getSiteCacheTags,
-      localePrefix,
       siteQuery,
       useSanity: () => ({
         client: {
@@ -220,7 +236,7 @@ describe('site endpoint', () => {
     const { invoke, res, fetchLive } = await call('/api/sanity/site?lang=en', async () => site)
     expect(await invoke()).toEqual(site)
     expect(fetchLive).toHaveBeenCalledTimes(1)
-    expect(fetchLive).toHaveBeenCalledWith(siteQuery, { lang: 'en', prefix: '' }, { stega: false })
+    expect(fetchLive).toHaveBeenCalledWith(siteQuery, { lang: 'en' }, { stega: false })
     expect(res.getHeader('Netlify-Cache-Tag')).toBe(getSiteCacheTags(site).join(','))
     expect(res.getHeader('Netlify-CDN-Cache-Control')).toBe('public, durable, max-age=31536000, must-revalidate')
   })

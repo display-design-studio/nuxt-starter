@@ -14,6 +14,19 @@ export interface RevalidateBody {
 
 const maxSignatureAge = 5 * 60 * 1000
 
+/**
+ * Sanity's own documents (`sanity.imageAsset`, `sanity.fileAsset`, ...). Their type has a dot, which the
+ * strict content-type pattern rejects, and they never feed a rendered page: uploading an image creates
+ * one and the webhook delivers it when its filter is empty.
+ */
+export function isSanitySystemDocumentType(type: string) {
+  return /^sanity\.[\w-]{1,100}$/.test(type)
+}
+
+function isWebhookDocumentType(value: unknown): value is string {
+  return isSanityDocumentType(value) || (typeof value === 'string' && isSanitySystemDocumentType(value))
+}
+
 function isRevalidateOperation(value: unknown): value is RevalidateOperation {
   return value === 'create' || value === 'update' || value === 'delete'
 }
@@ -34,7 +47,7 @@ export function parseRevalidateBody(rawBody: string): RevalidateBody {
     || !('_id' in value)
     || !('_type' in value)
     || !isSanityDocumentId(value._id)
-    || !isSanityDocumentType(value._type)
+    || !isWebhookDocumentType(value._type)
   ) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid webhook payload' })
   }
@@ -72,7 +85,7 @@ export function parseRevalidateBody(rawBody: string): RevalidateBody {
 }
 
 export function getRevalidateCacheTags(body: RevalidateBody) {
-  if (isDraftDocumentId(body._id))
+  if (isDraftDocumentId(body._id) || isSanitySystemDocumentType(body._type))
     return []
 
   const contentOnly = body.operation === 'update' && body.collectionChanged === false
