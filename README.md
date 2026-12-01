@@ -59,7 +59,7 @@ bun run dev             # http://localhost:3000
 | `bun run lint` / `lint:fix` | ESLint check / auto-fix |
 | `bun run test` | Unit tests |
 | `bun run typecheck` | Nuxt/Vue type checking |
-| `bun scripts/verify-staging.ts` | Gated check of edge cache, signed webhook, purge and regeneration on a staging deploy (see [Staging verification](#staging-verification)) |
+| `bun scripts/verify-staging.ts` | Gated check of cache hit, signed webhook, purge and regeneration on a staging deploy (see [Staging verification](#staging-verification)) |
 | `bun scripts/verify-live-sanity.ts` | Read-only smoke check of the production queries against the real Sanity project (anonymous, no writes or purges; skips without `NUXT_SANITY_PROJECT_ID`) |
 
 For containerized development, see [Local Container Development](#local-container-development).
@@ -511,9 +511,9 @@ reserved content, so it ships no implementation.
 
 ### Staging verification
 
-`scripts/verify-staging.ts` exercises the real chain on a deployed staging site: a warmed page is an edge
-cache hit, a signed document-scoped webhook gets 202 (an unsigned one 401), the next request is regenerated
-and is cached again. It sends one signed webhook (`operation: update`, `collectionChanged: false`, purging only
+`scripts/verify-staging.ts` exercises the real chain on a deployed staging site: a warmed page is a cache
+hit (`Cache-Status: "Netlify Durable"; hit`), a signed document-scoped webhook gets 202 (an unsigned one 401), the next request is regenerated
+(not a hit) and is cached again. It sends one signed webhook (`operation: update`, `collectionChanged: false`, purging only
 `doc:<id>`) and never runs in CI:
 
 ```bash
