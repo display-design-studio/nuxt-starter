@@ -6,11 +6,12 @@ import { getDocumentCacheTags } from './cacheDependencies'
  *
  * @remarks
  * Used by `server/api/sanity/site.get.ts` and, in preview, by `useSanitySite`.
- * Requires `$lang` and `$prefix` (the URL prefix of the locale, `''` for the default one; see
- * `localePrefix`). Localized fields (`label`, `companyInfo`) are projected with `[$lang]`. Each
- * navigation item carries a ready-to-use `href` (internal page/home path, external URL or file URL;
- * `null` when the target is unpublished or has no slug in the locale) and `internalId`, the
- * referenced document, which is a cache dependency of the chrome (see `getSiteCacheTags`).
+ * Requires `$lang`. Localized fields (`label`, `companyInfo`) are projected with `[$lang]`. Each
+ * navigation item carries `type` (`internal`, `external` or `file`), a ready-to-use `href` and
+ * `internalId`, the referenced document, which is a cache dependency of the chrome (see
+ * `getSiteCacheTags`). An internal `href` is the path **without** the locale prefix (`/about`,
+ * `/` for home; `null` when the target is unpublished or has no slug in the locale): render it with
+ * `NuxtLinkLocale`, which adds the prefix. External and file hrefs are absolute URLs.
  *
  * @returns `SiteQueryResult` — both parts are `null` until published.
  */
@@ -20,12 +21,13 @@ export const siteQuery = defineQuery(`{
     "logo": logo.asset->{url, "width": metadata.dimensions.width, "height": metadata.dimensions.height},
     "navigation": navigation[]{
       "label": label[$lang],
+      "type": ref.type,
       "internalId": ref.internalRef._ref,
       "href": select(
         ref.type == "internal" => ref.internalRef->{
           "path": select(
-            _type == "home" => select($prefix == "" => "/", $prefix),
-            defined(slug[$lang].current) => $prefix + "/" + slug[$lang].current
+            _type == "home" => "/",
+            defined(slug[$lang].current) => "/" + slug[$lang].current
           )
         }.path,
         ref.type == "external" => ref.externalRef,
@@ -39,12 +41,13 @@ export const siteQuery = defineQuery(`{
     "companyInfo": companyInfo[$lang],
     "navigation": navigation[]{
       "label": label[$lang],
+      "type": ref.type,
       "internalId": ref.internalRef._ref,
       "href": select(
         ref.type == "internal" => ref.internalRef->{
           "path": select(
-            _type == "home" => select($prefix == "" => "/", $prefix),
-            defined(slug[$lang].current) => $prefix + "/" + slug[$lang].current
+            _type == "home" => "/",
+            defined(slug[$lang].current) => "/" + slug[$lang].current
           )
         }.path,
         ref.type == "external" => ref.externalRef,

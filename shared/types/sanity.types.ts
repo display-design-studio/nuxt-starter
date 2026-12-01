@@ -14,14 +14,9 @@ export type PageQueryResult = {
   seo: { title: string | null, description: string | null, image: string | null } | null
 } | null
 
-export type RedirectQueryResult = {
-  _id: string
-  to: string
-  permanent: boolean
-} | null
-
 interface SiteNavigationItem {
   label: string | null
+  type: 'internal' | 'external' | 'file' | null
   internalId: string | null
   href: string | null
 }

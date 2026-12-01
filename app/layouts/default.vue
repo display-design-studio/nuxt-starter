@@ -28,7 +28,9 @@ const footer = computed(() => site.value?.footer)
       <SanityPicture v-if="header.logo?.url" :src="header.logo.url" :width="header.logo.width" :height="header.logo.height" :widths="[120, 240, 360]" sizes="160px" loading="eager" />
       <nav :aria-label="t('nav.main')">
         <template v-for="(item, index) in header.navigation ?? []" :key="index">
-          <a v-if="item.label && item.href" :href="item.href">{{ item.label }}</a>
+          <SiteLink v-if="item.label && item.href" :href="item.href" :type="item.type">
+            {{ item.label }}
+          </SiteLink>
         </template>
       </nav>
     </header>
@@ -42,12 +44,16 @@ const footer = computed(() => site.value?.footer)
       </p>
       <nav :aria-label="t('nav.footer')">
         <template v-for="(item, index) in footer.navigation ?? []" :key="index">
-          <a v-if="item.label && item.href" :href="item.href">{{ item.label }}</a>
+          <SiteLink v-if="item.label && item.href" :href="item.href" :type="item.type">
+            {{ item.label }}
+          </SiteLink>
         </template>
       </nav>
       <ul v-if="footer.socials?.length">
         <li v-for="(social, index) in footer.socials" :key="index">
-          <a v-if="social.url" :href="social.url" rel="noopener">{{ social.label }}</a>
+          <NuxtLink v-if="social.url" :to="social.url" external target="_blank" rel="noopener">
+            {{ social.label }}
+          </NuxtLink>
         </li>
       </ul>
     </footer>

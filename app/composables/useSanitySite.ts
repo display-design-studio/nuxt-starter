@@ -9,9 +9,6 @@ export function useSanitySite(params: MaybeRef<Pick<SanityQueryParams, 'lang'>>)
     get lang() {
       return toValue(params).lang
     },
-    get prefix() {
-      return localePrefix(toValue(params).lang)
-    },
   })
 
   if (isPreview.value) {

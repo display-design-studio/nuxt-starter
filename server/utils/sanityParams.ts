@@ -40,17 +40,3 @@ export function getSanitySlug(event: H3Event) {
   const { slug } = getQuery(event)
   return validateSanitySlug(slug)
 }
-
-/** An absolute, bounded path without control characters, for redirect lookups. */
-export function validateSanityPath(value: unknown) {
-  const path = requireSingleValue(value, 'path', 300)
-
-  if (!path.startsWith('/') || path.startsWith('//') || [...path].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127))
-    throw createError({ statusCode: 400, statusMessage: 'Invalid path' })
-
-  return path
-}
-
-export function getSanityPath(event: H3Event) {
-  return validateSanityPath(getQuery(event).path)
-}

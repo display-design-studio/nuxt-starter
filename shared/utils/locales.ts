@@ -7,7 +7,7 @@
  */
 export const LOCALES: Array<{ code: string, name: string, language: string }> = [
   { code: 'en', name: 'English', language: 'en' },
-  // The template ships bilingual to exercise translated slugs, alternates and redirects.
+  // The template ships bilingual to exercise translated slugs, alternates and the per-locale sitemap.
   // A single-language project removes this entry and `i18n/locales/it.json`.
   { code: 'it', name: 'Italiano', language: 'it' },
 ]
@@ -21,11 +21,4 @@ export function localizedPath(locale: string, slug: string) {
   return locale === DEFAULT_LOCALE
     ? `/${slug}`
     : `/${locale}/${slug}`
-}
-
-/** URL prefix of a locale under `prefix_except_default`: empty for the default locale. */
-export function localePrefix(locale: string) {
-  return locale === DEFAULT_LOCALE
-    ? ''
-    : `/${locale}`
 }

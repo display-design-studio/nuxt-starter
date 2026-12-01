@@ -1,3 +1,5 @@
+> **Superseded in part:** the editor-managed redirects described below were removed again by `fix-webhook-system-docs-remove-redirects`.
+
 # Proposal
 
 ## Why

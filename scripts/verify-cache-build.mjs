@@ -12,21 +12,37 @@ let draftTitle = 'Synthetic draft one'
 let siteFails = false
 let sitemapItalianSlug = 'chi-siamo'
 // Header/footer chrome: its dependencies include the linked page, the singletons and both collections.
-const siteChrome = {
-  header: {
-    _id: 'synthetic-header',
-    logo: { url: 'https://cdn.sanity.io/images/synthetic/production/logo-600x200.png', width: 600, height: 200 },
-    navigation: [
-      { label: 'About', internalId: 'synthetic-page', href: '/about' },
-    ],
-  },
-  footer: {
-    _id: 'synthetic-footer',
-    logo: null,
-    companyInfo: 'Synthetic footer',
-    navigation: [],
-    socials: [],
-  },
+function siteChrome(lang) {
+  return {
+    header: {
+      _id: 'synthetic-header',
+      logo: { url: 'https://cdn.sanity.io/images/synthetic/production/logo-600x200.png', width: 600, height: 200 },
+      // Internal hrefs carry the slug of the locale without a prefix: NuxtLinkLocale adds `/it` itself.
+      navigation: [
+        {
+          label: 'About',
+          type: 'internal',
+          internalId: 'synthetic-page',
+          href: lang === 'it'
+            ? '/chi-siamo'
+            : '/about',
+        },
+        {
+          label: 'Docs',
+          type: 'external',
+          internalId: null,
+          href: 'https://example.com/docs',
+        },
+      ],
+    },
+    footer: {
+      _id: 'synthetic-footer',
+      logo: null,
+      companyInfo: 'Synthetic footer',
+      navigation: [],
+      socials: [],
+    },
+  }
 }
 const siteTags = [
   'doc:synthetic-header',
@@ -60,15 +76,10 @@ SanityClient.prototype.fetch = async function (query, params, options) {
   if (query.includes('"header": *[_type == "header"]')) {
     if (siteFails)
       throw new Error('Synthetic site read failure')
-    return siteChrome
+    return siteChrome(params.lang)
   }
   if (query.includes('_type == "home"'))
     return { _id: 'synthetic-home', _type: 'home', title: 'Synthetic live home' }
-  if (query.includes('_type == "redirect"')) {
-    return params.path === '/old-about'
-      ? { _id: 'synthetic-redirect', to: '/about', permanent: true }
-      : null
-  }
   if (query.includes('defined(slug)')) {
     return [
       {
@@ -79,7 +90,7 @@ SanityClient.prototype.fetch = async function (query, params, options) {
       },
     ]
   }
-  if (params.slug === 'missing' || params.slug === 'old-about')
+  if (params.slug === 'missing')
     return null
   return {
     _id: 'synthetic-page',
@@ -154,7 +165,7 @@ try {
   }
   for (const [path, status, expectedCalls] of [
     ['/api/sanity/page?slug=missing', 404, 1],
-    ['/missing', 404, 3],
+    ['/missing', 404, 2],
     ['/api/sanity/page?slug=nested%2Fpage', 400, 0],
   ]) {
     calls = 0
@@ -198,18 +209,11 @@ try {
   assert.equal(new URL(alternates.it).pathname, '/it/chi-siamo', 'Italian alternate must use the translated slug')
   assert.equal(new URL(alternates.en).pathname, '/about', 'English alternate must use the English slug')
   assert.ok(alternates['x-default'], 'x-default alternate expected')
-  console.log('PASS /it/chi-siamo: translated slug route with hreflang alternates')
-
-  // Editor-managed redirect for a removed slug, tagged by its document.
-  calls = 0
-  const redirected = await handler(new Request('https://example.test/old-about', { redirect: 'manual' }))
-  await redirected.text()
-  assert.equal(redirected.status, 301)
-  assert.equal(new URL(redirected.headers.get('location'), 'https://example.test').pathname, '/about')
-  const redirectTags = (redirected.headers.get('netlify-cache-tag') ?? '').split(',')
-  for (const tag of ['doc:synthetic-redirect', 'collection:redirect'])
-    assert.ok(redirectTags.includes(tag), `redirect response must depend on ${tag}`)
-  console.log('PASS /old-about: 301 to /about with redirect dependency tags')
+  const italianNav = italianBody.match(/<header>[\s\S]*?<\/header>/)?.[0] ?? ''
+  assert.ok(italianNav.includes('href="/it/chi-siamo"'), 'internal header links must be localized by NuxtLinkLocale')
+  assert.ok(italianNav.includes('href="https://example.com/docs"'), 'external links must stay absolute and unprefixed')
+  assert.ok(!italianNav.includes('/it/https'), 'external links must never be prefixed')
+  console.log('PASS /it/chi-siamo: translated slug route with hreflang alternates and NuxtLinkLocale links')
 
   // Sitemap routes are refreshed by the page-collection purge.
   for (const sitemapPath of ['/sitemap_index.xml', '/__sitemap__/it.xml']) {
