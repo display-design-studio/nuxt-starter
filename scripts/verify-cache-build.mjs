@@ -10,6 +10,7 @@ const originalFetch = SanityClient.prototype.fetch
 let calls = 0
 let draftTitle = 'Synthetic draft one'
 let siteFails = false
+let sitemapItalianSlug = 'chi-siamo'
 // Header/footer chrome: its dependencies include the linked page, the singletons and both collections.
 const siteChrome = {
   header: {
@@ -73,7 +74,7 @@ SanityClient.prototype.fetch = async function (query, params, options) {
       {
         slug: {
           en: { current: 'about' },
-          it: { current: 'chi-siamo' },
+          it: { current: sitemapItalianSlug },
         },
       },
     ]
@@ -221,6 +222,15 @@ try {
       assert.ok(xml.includes('/it/chi-siamo'), 'Italian sitemap must list the translated slug')
   }
   console.log('PASS sitemap: tagged with collection:page and listing translated slugs')
+
+  // A regeneration after a purge must read live slugs: the sitemap module's own cache (stale-while-revalidate)
+  // would otherwise return the previous list and the long-lived ISR entry would keep it for a day.
+  sitemapItalianSlug = 'chi-siamo-nuovo'
+  const regenerated = await (await handler(new Request('https://example.test/__sitemap__/it.xml'))).text()
+  assert.ok(regenerated.includes('/it/chi-siamo-nuovo'), 'sitemap regeneration must read the live slug, not a module-cached copy')
+  assert.ok(!regenerated.includes('/it/chi-siamo<'), 'the previous slug must be gone')
+  sitemapItalianSlug = 'chi-siamo'
+  console.log('PASS sitemap: regeneration reads live slugs (no stale module cache)')
 
   // A failed chrome read must not be cached: the page still renders, without chrome, as no-store.
   siteFails = true

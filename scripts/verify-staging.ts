@@ -1,5 +1,5 @@
 /**
- * Staging check of the real chain: edge cache hit -> signed webhook -> purge -> regeneration.
+ * Staging check of the real chain: cache hit -> signed webhook -> purge -> regeneration.
  * It sends ONE signed, document-scoped webhook (operation update, collectionChanged false, which
  * purges only `doc:<id>`) to the staging site. Never point it at production without intent.
  *
@@ -13,7 +13,7 @@
  * depend on the document VERIFY_DOC_ID (its own page, or a document its response is tagged with).
  */
 import process from 'node:process'
-import { buildSignedWebhook, isEdgeCacheHit } from './lib/stagingChecks'
+import { buildSignedWebhook, isCacheHit } from './lib/stagingChecks'
 
 const base = process.env.VERIFY_STAGING_URL?.replace(/\/$/, '')
 const secret = process.env.NUXT_SANITY_WEBHOOK_SECRET
@@ -47,7 +47,7 @@ async function get() {
 await get()
 const warm = await get()
 check('page responds 200', warm.status === 200, String(warm.status))
-check('page is served from the edge cache', isEdgeCacheHit(warm.headers.get('cache-status')), warm.headers.get('cache-status') ?? 'no Cache-Status header')
+check('page is served from the cache', isCacheHit(warm.headers.get('cache-status')), warm.headers.get('cache-status') ?? 'no Cache-Status header')
 
 // 2. A signed webhook is accepted and purges the document's tag.
 const hook = await buildSignedWebhook({
@@ -70,10 +70,10 @@ check('unsigned webhook rejected with 401', forged.status === 401, String(forged
 // 4. After the purge the next request is regenerated (not an edge hit), then cached again.
 await new Promise(resolve => setTimeout(resolve, 2000))
 const regenerated = await get()
-check('first request after the purge is not an edge hit', !isEdgeCacheHit(regenerated.headers.get('cache-status')), regenerated.headers.get('cache-status') ?? 'no Cache-Status header')
+check('first request after the purge is not a cache hit', !isCacheHit(regenerated.headers.get('cache-status')), regenerated.headers.get('cache-status') ?? 'no Cache-Status header')
 await get()
 const rewarmed = await get()
-check('page is cached again after regeneration', isEdgeCacheHit(rewarmed.headers.get('cache-status')), rewarmed.headers.get('cache-status') ?? 'no Cache-Status header')
+check('page is cached again after regeneration', isCacheHit(rewarmed.headers.get('cache-status')), rewarmed.headers.get('cache-status') ?? 'no Cache-Status header')
 
 console.log(failures === 0
   ? 'OK'

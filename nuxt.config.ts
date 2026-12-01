@@ -177,8 +177,12 @@ export default defineNuxtConfig({
 
   sitemap: {
     sources: ['/api/__sitemap__/urls'],
-    // The module enforces at least 10 minutes of its own cache; sitemap routes are also tagged
-    // (see `getSitemapCacheRouteRules`) so the page webhook purge refreshes them.
+    // Browser/crawler Cache-Control for the sitemap. The long-lived cache is the ISR entry of the route,
+    // tagged `collection:page` (see `getSitemapCacheRouteRules`) so the page webhook purge refreshes it.
     cacheMaxAgeSeconds: 600,
+    // The module's own stale-while-revalidate cache would hand the *previous* list to the regeneration that
+    // follows a purge, and ISR would then keep it for a day. A `null` storage driver keeps nothing, so every
+    // regeneration reads the live published slugs.
+    runtimeCacheStorage: { driver: 'null' },
   },
 })
