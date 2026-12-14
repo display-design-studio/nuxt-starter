@@ -1,6 +1,6 @@
 # Architecture
 
-This document is the canonical technical context for agents. Keep it aligned with the repository when architecture changes; use `README.md` for human-facing explanations.
+This document is the canonical technical description of the project. Keep it aligned with the repository when architecture changes; use `README.md` for human-facing explanations.
 
 ## System Shape
 

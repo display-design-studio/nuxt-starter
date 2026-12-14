@@ -1,6 +1,6 @@
-# Tools and Resources
+# Development
 
-This document records canonical project resources and how agents may use them. Keep links current when a derived project changes repository, design board, CMS, or deployment ownership.
+This document records the development environment, commands, and canonical project resources. Keep links current when a derived project changes repository, design board, CMS, or deployment ownership.
 
 ## Canonical Resources
 
@@ -9,8 +9,7 @@ This document records canonical project resources and how agents may use them. K
 | GitHub repository | https://github.com/display-design-studio/nuxt-starter | Canonical remote for source history, issues, and collaboration |
 | Human documentation | `README.md` | Product setup and maintenance documentation |
 | Agent entry point | `AGENTS.md` | Project identity and operating rules |
-| Durable agent context | `.context/*.md` | Read all Markdown files before substantive work |
-| OpenSpec | `openspec/` | Durable capabilities and planning artifacts for substantive changes |
+| Project documentation | `docs/` | Start from `docs/index.md` |
 | Figma board | Not configured | Optional; access only after an explicit user request to use Figma |
 | Sanity Studio | `NUXT_SANITY_VISUAL_EDITING_STUDIO_URL` | Use only when configured and relevant to preview or content work |
 | Netlify site | Derived from project deployment configuration | Do not infer production access or mutate deployment state without user authorization |
@@ -35,29 +34,12 @@ bun run typecheck  # run Nuxt/Vue type checking
 
 Choose checks proportionate to the change. Documentation-only changes do not require an application build unless they alter executable examples or configuration.
 
-## OpenSpec Commands
-
-OpenSpec is already initialized with the `spec-driven` schema.
-
-```bash
-openspec list --json
-openspec list --specs --json
-openspec status --change <name> --json
-openspec validate <name> --strict
-openspec archive <name>
-```
-
-- Use OpenSpec for features, refactors, architectural decisions, and durable behavior changes.
-- Use the installed OpenSpec skills for explore, propose, update, apply, sync, and archive workflows.
-- Do not hand-create change scaffolds; use `openspec new change <name>` through the appropriate workflow.
-- Follow the archive-retention contract in `AGENTS.md` after successful archival.
-
 ## Source Inspection
 
 - Prefer `rg` and `rg --files` for repository search.
 - Inspect existing implementation, tests, types, and configuration before asking discoverable questions.
 - Treat `nuxt.config.ts`, `package.json`, source files, and generated type boundaries as implementation truth.
-- Treat `AGENTS.md` and `.context/` as owner-managed policy rather than automatically inferred documentation.
+- Treat `AGENTS.md` and `docs/` as owner-managed policy rather than automatically inferred documentation.
 
 ## Figma Activation
 
