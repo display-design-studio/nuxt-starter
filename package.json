@@ -37,6 +37,7 @@
     "@nuxt/eslint": "1.17.0",
     "@nuxt/hints": "1.1.7",
     "@sanity-labs/eslint-plugin": "^1.1.9",
+    "@types/node": "^26",
     "eslint-plugin-tailwindcss": "^4.4.0",
     "groq-js": "2.0.4",
     "typescript": "~6.0.3",
