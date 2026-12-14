@@ -43,7 +43,7 @@ RUN bun run build
 # Production runtime
 # =============================================================================
 
-FROM node:26.13.1-slim AS runner
+FROM node:26.15.0-slim AS runner
 
 WORKDIR /app
 
