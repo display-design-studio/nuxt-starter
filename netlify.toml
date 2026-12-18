@@ -34,3 +34,45 @@
 #     window_limit = 120
 #     window_size = 60
 #     aggregate_by = ["ip", "domain"]
+
+# SCANNER PROBES -- ACTIVE by default.
+#
+# Paths that only vulnerability scanners request on a site that is not WordPress/PHP. They answer 410
+# from the redirect layer (cached on the edge), so they never invoke the Nuxt server function, and
+# they do not use the plan's rate-limit budget. Remove a rule only if the project really serves that
+# path (for example a WordPress install behind the same domain).
+[[redirects]]
+from = "/wp-*"
+to = "/blocked.txt"
+status = 410
+force = true
+
+[[redirects]]
+from = "/wordpress/*"
+to = "/blocked.txt"
+status = 410
+force = true
+
+[[redirects]]
+from = "/xmlrpc.php"
+to = "/blocked.txt"
+status = 410
+force = true
+
+[[redirects]]
+from = "/phpmyadmin*"
+to = "/blocked.txt"
+status = 410
+force = true
+
+[[redirects]]
+from = "/.env*"
+to = "/blocked.txt"
+status = 410
+force = true
+
+[[redirects]]
+from = "/.git/*"
+to = "/blocked.txt"
+status = 410
+force = true

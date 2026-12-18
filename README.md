@@ -60,6 +60,7 @@ bun run dev             # http://localhost:3000
 | `bun run test` | Unit tests |
 | `bun run typecheck` | Nuxt/Vue type checking |
 | `bun scripts/verify-staging.ts` | Gated check of cache hit, signed webhook, purge and regeneration on a staging deploy (see [Staging verification](#staging-verification)) |
+| `bun scripts/ip-whois.ts <ip> [...]` | Read-only owner, range and CIDR lookup of IP addresses (RDAP) with a verified search-crawler check, for firewall rules (see [`docs/wiki/abuse-playbook.md`](docs/wiki/abuse-playbook.md)) |
 | `bun scripts/verify-live-sanity.ts` | Read-only smoke check of the production queries against the real Sanity project (anonymous, no writes or purges; skips without `NUXT_SANITY_PROJECT_ID`) |
 
 For containerized development, see [Local Container Development](#local-container-development).
@@ -494,12 +495,17 @@ offers, and what is available **without an Enterprise plan** (per the
 | Path-based rate limit (per IP) | `netlify.toml` (`[redirects.rate_limit]`) | Yes: 2 rules per project on Free/Personal, 5 on Pro |
 | Function rate limit | `rateLimit` in the function's `config` export (window max 180 s) | Yes, but the Nitro server function is generated: prefer the `/api/*` rule above |
 | Shared per-domain limit (`aggregate_by = ["domain"]`) | `netlify.toml` | No |
-| Rules by user-agent, header, cookie, geolocation, IP range | Netlify UI | No |
-| WAF / firewall traffic rules | Netlify UI | Plan-dependent: check your plan |
+| Rate-limit rules by user-agent, header, cookie, geolocation, IP range | Netlify UI | No |
+| Firewall Traffic Rules: block or allow by IP/CIDR and country | Netlify UI | Yes, sized by plan: 2 rules and 3 IPs per rule on Free/Starter/Personal, 10 rules and 50 IPs on Pro; no ASN, user-agent or path conditions |
+| WAF | Netlify UI | Plan-dependent: check your plan |
 | Bot protection beyond rate limits | Partner integrations such as Arcjet | Third-party |
 
-`netlify.toml` ships with two **commented-out** rules (whole site, and `/api/*`) sized for the 2-rule
-budget. Enable them per project, not in the template, because the right numbers depend on traffic:
+`netlify.toml` ships with six **active** redirects that answer 410 for scanner probe paths (`/wp-*`,
+`/wordpress/*`, `/xmlrpc.php`, `/phpmyadmin*`, `/.env*`, `/.git/*`): they cost no function invocation and
+no rate-limit budget; remove one only if the project serves that path. It also ships two **commented-out**
+rate-limit rules (whole site, and `/api/*`) sized for the 2-rule budget. A path-based rate limit cannot stop
+a slow scraper: for finding, identifying and blocking one, follow
+[`docs/wiki/abuse-playbook.md`](docs/wiki/abuse-playbook.md). Enable them per project, not in the template, because the right numbers depend on traffic:
 
 1. Measure the baseline first (see *Crawlers, bandwidth and images*), then uncomment the rules and adjust
    `window_limit` above normal peak traffic per IP. Counting happens after DDoS, firewall and WAF rules.
@@ -533,6 +539,8 @@ hit (`Cache-Status: "Netlify Durable"; hit`), a signed document-scoped webhook g
 VERIFY_STAGING_URL=https://staging.example.com NUXT_SANITY_WEBHOOK_SECRET=... \
 VERIFY_DOC_ID=<published id> VERIFY_PAGE_PATH=/about bun scripts/verify-staging.ts
 ```
+
+Set `VERIFY_QUERY_PATH=/about` to also check that an unknown query parameter does not create a new cache entry on a page that ignores it (a scraper appending random query strings would otherwise turn every request into a server-function invocation).
 
 Run it after each deploy of a derived project's staging environment, and alert on its failure.
 
