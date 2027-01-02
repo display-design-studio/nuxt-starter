@@ -4,7 +4,7 @@
 # Dependencies
 # =============================================================================
 
-FROM oven/bun:1.4 AS deps
+FROM oven/bun:1.5 AS deps
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ RUN bun install --frozen-lockfile
 # Build
 # =============================================================================
 
-FROM oven/bun:1.4 AS builder
+FROM oven/bun:1.5 AS builder
 
 WORKDIR /app
 
@@ -43,7 +43,7 @@ RUN bun run build
 # Production runtime
 # =============================================================================
 
-FROM node:26.15.0-slim AS runner
+FROM node:26.15.1-slim AS runner
 
 WORKDIR /app
 
